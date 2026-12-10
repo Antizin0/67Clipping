@@ -1,0 +1,17 @@
+name = "antizin-clips"
+main = "src/worker.js"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "antizin-clips-db"
+database_id = "c29fd122-7bb9-4542-b253-426272a60f38"
+
+[[r2_buckets]]
+binding = "CLIPS_BUCKET"
+bucket_name = "antizin-clips"
+
+# Secrets to set on the Worker (do NOT commit real values here):
+# - DISCORD_CLIENT_ID
+# - DISCORD_CLIENT_SECRET
+# - SESSION_SECRET

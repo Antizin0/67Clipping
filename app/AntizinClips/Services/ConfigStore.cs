@@ -1,0 +1,87 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using AntizinClips.Models;
+
+namespace AntizinClips.Services;
+
+public static class ConfigStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = true,
+    };
+
+    public static string AppDataDir { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "AntizinClips"
+    );
+
+    private static string ConfigPath => Path.Combine(AppDataDir, "config.json");
+    private static string ClipsPath => Path.Combine(AppDataDir, "clips.json");
+
+    public static AppConfig LoadConfig()
+    {
+        Directory.CreateDirectory(AppDataDir);
+        if (!File.Exists(ConfigPath))
+        {
+            var cfg = new AppConfig();
+            SaveConfig(cfg);
+            return cfg;
+        }
+
+        try
+        {
+            var json = File.ReadAllText(ConfigPath);
+            var cfg = JsonSerializer.Deserialize<AppConfig>(json, JsonOptions) ?? new AppConfig();
+            if (string.IsNullOrWhiteSpace(cfg.OutputDirectory))
+            {
+                cfg.OutputDirectory = new AppConfig().OutputDirectory;
+            }
+            return cfg;
+        }
+        catch
+        {
+            return new AppConfig();
+        }
+    }
+
+    public static void SaveConfig(AppConfig config)
+    {
+        Directory.CreateDirectory(AppDataDir);
+        var json = JsonSerializer.Serialize(config, JsonOptions);
+        File.WriteAllText(ConfigPath, json);
+    }
+
+    public static List<LocalClip> LoadClips()
+    {
+        Directory.CreateDirectory(AppDataDir);
+        if (!File.Exists(ClipsPath))
+        {
+            return new List<LocalClip>();
+        }
+
+        try
+        {
+            var json = File.ReadAllText(ClipsPath);
+            var list = JsonSerializer.Deserialize<List<LocalClip>>(json, JsonOptions) ?? new List<LocalClip>();
+            return list
+                .Where(c => !string.IsNullOrWhiteSpace(c.FilePath) && File.Exists(c.FilePath))
+                .OrderByDescending(c => c.CreatedAtUtc)
+                .ToList();
+        }
+        catch
+        {
+            return new List<LocalClip>();
+        }
+    }
+
+    public static void SaveClips(IEnumerable<LocalClip> clips)
+    {
+        Directory.CreateDirectory(AppDataDir);
+        var json = JsonSerializer.Serialize(clips.ToList(), JsonOptions);
+        File.WriteAllText(ClipsPath, json);
+    }
+}
