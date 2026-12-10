@@ -1,196 +1,341 @@
 <Window x:Class="AntizinClips.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="Antizin Clips"
-        Width="860"
-        Height="680"
-        MinWidth="680"
-        MinHeight="520"
-        Background="#0F0F10"
+        Width="900"
+        Height="700"
+        MinWidth="720"
+        MinHeight="540"
+        WindowStyle="None"
+        ResizeMode="CanResize"
+        Background="#0D0D10"
         Foreground="#EEEEEE"
         WindowStartupLocation="CenterScreen"
-        PreviewKeyDown="Window_PreviewKeyDown">
-    <Grid Margin="20">
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="Auto" />
-            <RowDefinition Height="*" />
-        </Grid.RowDefinitions>
+        PreviewKeyDown="Window_PreviewKeyDown"
+        StateChanged="Window_StateChanged">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="42"
+                            CornerRadius="0"
+                            GlassFrameThickness="1"
+                            ResizeBorderThickness="6"
+                            UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
 
-        <!-- Header -->
-        <Grid Grid.Row="0" Margin="0,0,0,16">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition Width="Auto" />
-            </Grid.ColumnDefinitions>
-
-            <StackPanel Grid.Column="0" VerticalAlignment="Center">
-                <TextBlock Text="Antizin Clips" FontSize="20" FontWeight="Bold" />
-                <TextBlock x:Name="StatusText" Text="Ready" Foreground="#9A9AA4" FontSize="13" Margin="0,3,0,0" />
-            </StackPanel>
-
-            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                <TextBlock x:Name="AccountText"
-                           Text="Not signed in"
-                           Foreground="#B4B4BD"
-                           VerticalAlignment="Center"
-                           Margin="0,0,10,0" />
-                <Button x:Name="LoginButton"
-                        Content="Sign in with Discord"
-                        Background="#5865F2"
-                        BorderBrush="#5865F2"
-                        Click="LoginButton_Click" />
-                <Button x:Name="LogoutButton"
-                        Content="Logout"
-                        Visibility="Collapsed"
-                        Click="LogoutButton_Click" />
-            </StackPanel>
-        </Grid>
-
-        <!-- Capture & Hotkey Controls -->
-        <Border Grid.Row="1"
-                Background="#161619"
-                BorderBrush="#26262B"
-                BorderThickness="1"
-                CornerRadius="8"
-                Padding="14"
-                Margin="0,0,0,16">
-            <StackPanel>
-                <WrapPanel Orientation="Horizontal" Margin="0,0,0,12">
-                    <Button x:Name="BufferToggleButton"
-                            Content="Start Buffer"
-                            Background="#244C2D"
-                            BorderBrush="#357042"
-                            Margin="0,0,10,6"
-                            Click="BufferToggleButton_Click" />
-                    <Button x:Name="SaveClipButton"
-                            Content="Save Clip Now"
-                            Margin="0,0,10,6"
-                            Click="SaveClipButton_Click" />
-                    <Button x:Name="OpenFolderButton"
-                            Content="Open Clips Folder"
-                            Margin="0,0,10,6"
-                            Click="OpenFolderButton_Click" />
-                </WrapPanel>
-
-                <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <StackPanel Margin="0,0,16,6">
-                        <TextBlock Text="Clip Hotkey" Foreground="#9A9AA4" FontSize="12" Margin="0,0,0,4" />
-                        <Button x:Name="HotkeyButton"
-                                Content="F9"
-                                MinWidth="120"
-                                Click="HotkeyButton_Click" />
-                    </StackPanel>
-
-                    <StackPanel Margin="0,0,16,6">
-                        <TextBlock Text="Lookback (seconds)" Foreground="#9A9AA4" FontSize="12" Margin="0,0,0,4" />
-                        <StackPanel Orientation="Horizontal">
-                            <TextBox x:Name="LookbackTextBox"
-                                     Width="70"
-                                     Text="30"
-                                     LostFocus="LookbackTextBox_LostFocus" />
-                            <Button Content="15s" Margin="6,0,0,0" Padding="8,6" Tag="15" Click="PresetLookback_Click" />
-                            <Button Content="30s" Margin="4,0,0,0" Padding="8,6" Tag="30" Click="PresetLookback_Click" />
-                            <Button Content="60s" Margin="4,0,0,0" Padding="8,6" Tag="60" Click="PresetLookback_Click" />
-                            <Button Content="2m" Margin="4,0,0,0" Padding="8,6" Tag="120" Click="PresetLookback_Click" />
-                        </StackPanel>
-                    </StackPanel>
-
-                    <StackPanel Margin="0,0,16,6">
-                        <TextBlock Text="FPS" Foreground="#9A9AA4" FontSize="12" Margin="0,0,0,4" />
-                        <ComboBox x:Name="FpsCombo" Width="76" SelectionChanged="Settings_SelectionChanged">
-                            <ComboBoxItem Content="60" Tag="60" />
-                            <ComboBoxItem Content="30" Tag="30" />
-                        </ComboBox>
-                    </StackPanel>
-
-                    <StackPanel Margin="0,0,16,6">
-                        <TextBlock Text="Resolution" Foreground="#9A9AA4" FontSize="12" Margin="0,0,0,4" />
-                        <ComboBox x:Name="ResolutionCombo" Width="96" SelectionChanged="Settings_SelectionChanged">
-                            <ComboBoxItem Content="1080p" Tag="1080" />
-                            <ComboBoxItem Content="720p" Tag="720" />
-                            <ComboBoxItem Content="Native" Tag="0" />
-                        </ComboBox>
-                    </StackPanel>
-
-                    <CheckBox x:Name="AudioCheckBox"
-                              Content="Desktop Audio"
-                              Foreground="#EEEEEE"
-                              VerticalAlignment="Bottom"
-                              Margin="0,0,0,8"
-                              Checked="AudioCheckBox_Changed"
-                              Unchecked="AudioCheckBox_Changed" />
-                </WrapPanel>
-            </StackPanel>
-        </Border>
-
-        <!-- Local Clips List -->
-        <Grid Grid.Row="2">
+    <Border x:Name="RootBorder" BorderBrush="#202028" BorderThickness="1" Background="#0D0D10">
+        <Grid>
             <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
+                <RowDefinition Height="42" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0"
-                       Text="Local Clips (stored on this PC until you upload or share)"
-                       Foreground="#B4B4BD"
-                       FontSize="13"
-                       Margin="0,0,0,8" />
+            <!-- Custom Dark Title Bar -->
+            <Border Grid.Row="0" Background="#121216" BorderBrush="#1F1F27" BorderThickness="0,0,0,1">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
-                <ItemsControl x:Name="ClipsItemsControl">
-                    <ItemsControl.ItemTemplate>
-                        <DataTemplate>
-                            <Border Background="#161619"
-                                    BorderBrush="#26262B"
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                        <Ellipse Width="10" Height="10" Fill="#5865F2" Margin="0,0,9,0" />
+                        <TextBlock Text="Antizin Clips" FontSize="13" FontWeight="SemiBold" Foreground="#F4F4F6" VerticalAlignment="Center" />
+
+                        <Border x:Name="StatusPill"
+                                Background="#1B1B22"
+                                BorderBrush="#292933"
+                                BorderThickness="1"
+                                CornerRadius="10"
+                                Padding="8,2"
+                                Margin="12,0,0,0"
+                                VerticalAlignment="Center">
+                            <StackPanel Orientation="Horizontal">
+                                <Ellipse x:Name="StatusDot" Width="6" Height="6" Fill="#71717A" Margin="0,0,6,0" VerticalAlignment="Center" />
+                                <TextBlock x:Name="StatusPillText" Text="Idle" FontSize="11" Foreground="#A1A1AA" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1"
+                                Orientation="Horizontal"
+                                VerticalAlignment="Center"
+                                shell:WindowChrome.IsHitTestVisibleInChrome="True">
+                        <Border Background="#18181F"
+                                BorderBrush="#262630"
+                                BorderThickness="1"
+                                CornerRadius="7"
+                                Padding="9,3"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center">
+                            <TextBlock x:Name="AccountText"
+                                       Text="Not signed in"
+                                       Foreground="#C4C4CD"
+                                       FontSize="12"
+                                       VerticalAlignment="Center" />
+                        </Border>
+
+                        <Button x:Name="LoginButton"
+                                Content="Sign in with Discord"
+                                Background="#5865F2"
+                                BorderBrush="#5865F2"
+                                Padding="10,4"
+                                FontSize="12"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Click="LoginButton_Click" />
+
+                        <Button x:Name="LogoutButton"
+                                Content="Logout"
+                                Padding="10,4"
+                                FontSize="12"
+                                Margin="0,0,8,0"
+                                VerticalAlignment="Center"
+                                Visibility="Collapsed"
+                                Click="LogoutButton_Click" />
+
+                        <Border Width="1" Height="18" Background="#24242C" Margin="2,0,2,0" VerticalAlignment="Center" />
+
+                        <Button Style="{StaticResource TitleBarButtonStyle}"
+                                Content="—"
+                                ToolTip="Minimize"
+                                Click="MinimizeButton_Click" />
+                        <Button x:Name="MaximizeButton"
+                                Style="{StaticResource TitleBarButtonStyle}"
+                                Content="□"
+                                ToolTip="Maximize"
+                                Click="MaximizeButton_Click" />
+                        <Button Style="{StaticResource TitleBarCloseButtonStyle}"
+                                Content="✕"
+                                ToolTip="Close"
+                                Click="CloseButton_Click" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Main Content -->
+            <Grid Grid.Row="1" Margin="20,18,20,20">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+
+                <!-- Capture Controls Card -->
+                <Border Grid.Row="0"
+                        Background="#141419"
+                        BorderBrush="#22222B"
+                        BorderThickness="1"
+                        CornerRadius="10"
+                        Padding="16"
+                        Margin="0,0,0,18">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,14">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" Orientation="Horizontal">
+                                <Button x:Name="BufferToggleButton"
+                                        Content="Start Buffer"
+                                        Background="#1E4627"
+                                        BorderBrush="#2E6B3C"
+                                        Margin="0,0,8,0"
+                                        Click="BufferToggleButton_Click" />
+                                <Button x:Name="SaveClipButton"
+                                        Content="Save Clip (F9)"
+                                        Background="#5865F2"
+                                        BorderBrush="#5865F2"
+                                        Margin="0,0,8,0"
+                                        Click="SaveClipButton_Click" />
+                                <Button x:Name="OpenFolderButton"
+                                        Content="Clips Folder"
+                                        Click="OpenFolderButton_Click" />
+                            </StackPanel>
+
+                            <TextBlock x:Name="StatusText"
+                                       Grid.Column="1"
+                                       Text="Ready"
+                                       Foreground="#9A9AA6"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       HorizontalAlignment="Right"
+                                       VerticalAlignment="Center"
+                                       Margin="14,0,0,0" />
+                        </Grid>
+
+                        <Border BorderBrush="#202028" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                            <WrapPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <StackPanel Margin="0,0,18,4">
+                                    <TextBlock Text="CLIP HOTKEY" Foreground="#7A7A86" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                    <Button x:Name="HotkeyButton"
+                                            Content="F9"
+                                            MinWidth="112"
+                                            Background="#101014"
+                                            BorderBrush="#2A2A33"
+                                            Click="HotkeyButton_Click" />
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,18,4">
+                                    <TextBlock Text="LOOKBACK (SECONDS)" Foreground="#7A7A86" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="LookbackTextBox"
+                                                 Width="64"
+                                                 Text="30"
+                                                 TextAlignment="Center"
+                                                 LostFocus="LookbackTextBox_LostFocus" />
+                                        <Button Content="15s" Margin="6,0,0,0" Padding="9,6" Tag="15" Click="PresetLookback_Click" />
+                                        <Button Content="30s" Margin="4,0,0,0" Padding="9,6" Tag="30" Click="PresetLookback_Click" />
+                                        <Button Content="60s" Margin="4,0,0,0" Padding="9,6" Tag="60" Click="PresetLookback_Click" />
+                                        <Button Content="2m" Margin="4,0,0,0" Padding="9,6" Tag="120" Click="PresetLookback_Click" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,14,4">
+                                    <TextBlock Text="FPS" Foreground="#7A7A86" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                    <ComboBox x:Name="FpsCombo" Width="74" SelectionChanged="Settings_SelectionChanged">
+                                        <ComboBoxItem Content="60" Tag="60" />
+                                        <ComboBoxItem Content="30" Tag="30" />
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <StackPanel Margin="0,0,18,4">
+                                    <TextBlock Text="RESOLUTION" Foreground="#7A7A86" FontSize="10" FontWeight="SemiBold" Margin="0,0,0,5" />
+                                    <ComboBox x:Name="ResolutionCombo" Width="98" SelectionChanged="Settings_SelectionChanged">
+                                        <ComboBoxItem Content="1080p" Tag="1080" />
+                                        <ComboBoxItem Content="720p" Tag="720" />
+                                        <ComboBoxItem Content="Native" Tag="0" />
+                                    </ComboBox>
+                                </StackPanel>
+
+                                <CheckBox x:Name="AudioCheckBox"
+                                          Content="Desktop Audio"
+                                          VerticalAlignment="Bottom"
+                                          Margin="0,0,0,7"
+                                          Checked="AudioCheckBox_Changed"
+                                          Unchecked="AudioCheckBox_Changed" />
+                            </WrapPanel>
+                        </Border>
+                    </StackPanel>
+                </Border>
+
+                <!-- Local Clips Section -->
+                <Grid Grid.Row="1">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <DockPanel Grid.Row="0" Margin="2,0,2,10">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="Local Clips" FontSize="15" FontWeight="SemiBold" Foreground="#F4F4F6" />
+                            <Border Background="#1B1B22"
+                                    BorderBrush="#282832"
                                     BorderThickness="1"
-                                    CornerRadius="8"
-                                    Padding="12"
-                                    Margin="0,0,0,10">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-
-                                    <StackPanel Grid.Column="0" Margin="0,0,12,0">
-                                        <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
-                                                 FontWeight="SemiBold"
-                                                 FontSize="14"
-                                                 LostFocus="ClipTitle_LostFocus" />
-                                        <TextBlock Text="{Binding MetaLabel}"
-                                                   Foreground="#9A9AA4"
-                                                   FontSize="12"
-                                                   Margin="0,6,0,0" />
-                                    </StackPanel>
-
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
-                                        <Button Content="Play"
-                                                Margin="0,0,6,0"
-                                                Tag="{Binding}"
-                                                Click="PlayClip_Click" />
-                                        <Button Content="Upload"
-                                                Margin="0,0,6,0"
-                                                Tag="{Binding}"
-                                                Click="UploadClip_Click" />
-                                        <Button Content="Share Link"
-                                                Background="#5865F2"
-                                                BorderBrush="#5865F2"
-                                                Margin="0,0,6,0"
-                                                Tag="{Binding}"
-                                                Click="ShareClip_Click" />
-                                        <Button Content="Delete"
-                                                Background="#3A1919"
-                                                BorderBrush="#6B2B2B"
-                                                Tag="{Binding}"
-                                                Click="DeleteClip_Click" />
-                                    </StackPanel>
-                                </Grid>
+                                    CornerRadius="10"
+                                    Padding="8,2"
+                                    Margin="8,0,0,0">
+                                <TextBlock x:Name="ClipsCountText" Text="0" FontSize="11" Foreground="#A1A1AA" />
                             </Border>
-                        </DataTemplate>
-                    </ItemsControl.ItemTemplate>
-                </ItemsControl>
-            </ScrollViewer>
+                        </StackPanel>
+                        <TextBlock Text="Stored on your PC until you upload or share"
+                                   Foreground="#7A7A86"
+                                   FontSize="12"
+                                   HorizontalAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </DockPanel>
+
+                    <Border x:Name="EmptyStateBorder"
+                            Grid.Row="1"
+                            Background="#121216"
+                            BorderBrush="#1E1E26"
+                            BorderThickness="1"
+                            CornerRadius="10"
+                            Padding="28">
+                        <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
+                            <TextBlock Text="No clips saved yet"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="#D4D4DC"
+                                       HorizontalAlignment="Center" />
+                            <TextBlock x:Name="EmptyHintText"
+                                       Text="Press F9 or click Save Clip while buffering to save a clip locally."
+                                       FontSize="13"
+                                       Foreground="#7A7A86"
+                                       Margin="0,6,0,0"
+                                       HorizontalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+
+                    <ScrollViewer x:Name="ClipsScrollViewer"
+                                  Grid.Row="1"
+                                  VerticalScrollBarVisibility="Auto"
+                                  Visibility="Collapsed">
+                        <ItemsControl x:Name="ClipsItemsControl">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="#141419"
+                                            BorderBrush="#22222B"
+                                            BorderThickness="1"
+                                            CornerRadius="10"
+                                            Padding="12"
+                                            Margin="0,0,0,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+
+                                            <StackPanel Grid.Column="0" Margin="0,0,14,0">
+                                                <TextBox Text="{Binding Title, UpdateSourceTrigger=PropertyChanged}"
+                                                         FontWeight="SemiBold"
+                                                         FontSize="14"
+                                                         LostFocus="ClipTitle_LostFocus" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,7,0,0">
+                                                    <Border Background="{Binding StatusBadgeBackground}"
+                                                            CornerRadius="5"
+                                                            Padding="7,2"
+                                                            Margin="0,0,8,0">
+                                                        <TextBlock Text="{Binding StatusLabel}"
+                                                                   Foreground="{Binding StatusBadgeForeground}"
+                                                                   FontSize="11"
+                                                                   FontWeight="SemiBold" />
+                                                    </Border>
+                                                    <TextBlock Text="{Binding MetaLabel}"
+                                                               Foreground="#8E8E98"
+                                                               FontSize="12"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </StackPanel>
+
+                                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="Play"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding}"
+                                                        Click="PlayClip_Click" />
+                                                <Button Content="Upload"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding}"
+                                                        Click="UploadClip_Click" />
+                                                <Button Content="Share Link"
+                                                        Background="#5865F2"
+                                                        BorderBrush="#5865F2"
+                                                        Margin="0,0,6,0"
+                                                        Tag="{Binding}"
+                                                        Click="ShareClip_Click" />
+                                                <Button Content="Delete"
+                                                        Background="#3A1919"
+                                                        BorderBrush="#6B2B2B"
+                                                        Tag="{Binding}"
+                                                        Click="DeleteClip_Click" />
+                                            </StackPanel>
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </ScrollViewer>
+                </Grid>
+            </Grid>
         </Grid>
-    </Grid>
+    </Border>
 </Window>

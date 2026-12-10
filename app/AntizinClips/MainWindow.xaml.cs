@@ -4,7 +4,6 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
 using System.IO;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
@@ -43,10 +42,15 @@ public partial class MainWindow : Window
         }
 
         ClipsItemsControl.ItemsSource = _clips;
-        _replayEngine.StatusChanged += msg => Dispatcher.Invoke(() => StatusText.Text = msg);
+        _replayEngine.StatusChanged += msg => Dispatcher.Invoke(() =>
+        {
+            StatusText.Text = msg;
+            UpdateBufferIndicator();
+        });
         _hotkeyManager.HotkeyPressed += () => _ = SaveClipAsync(fromHotkey: true);
 
         ApplyConfigToUi();
+        UpdateClipEmptyState();
         SetupTrayIcon();
 
         Loaded += MainWindow_Loaded;
@@ -57,12 +61,28 @@ public partial class MainWindow : Window
     {
         _initializingUi = true;
         LookbackTextBox.Text = _config.LookbackSeconds.ToString();
-        HotkeyButton.Content = HotkeyManager.FormatHotkey(_config.HotkeyModifiers, _config.HotkeyVirtualKey);
+        UpdateHotkeyUi();
         AudioCheckBox.IsChecked = _config.CaptureAudio;
 
         SelectComboByTag(FpsCombo, _config.Fps.ToString());
         SelectComboByTag(ResolutionCombo, _config.TargetHeight.ToString());
         _initializingUi = false;
+    }
+
+    private void UpdateHotkeyUi()
+    {
+        string hk = HotkeyManager.FormatHotkey(_config.HotkeyModifiers, _config.HotkeyVirtualKey);
+        HotkeyButton.Content = hk;
+        SaveClipButton.Content = $"Save Clip ({hk})";
+        EmptyHintText.Text = $"Press {hk} or click Save Clip while buffering to save a clip locally.";
+    }
+
+    private void UpdateClipEmptyState()
+    {
+        ClipsCountText.Text = _clips.Count.ToString();
+        bool empty = _clips.Count == 0;
+        EmptyStateBorder.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        ClipsScrollViewer.Visibility = empty ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private static void SelectComboByTag(System.Windows.Controls.ComboBox combo, string tag)
@@ -104,6 +124,35 @@ public partial class MainWindow : Window
         Activate();
     }
 
+    private void Window_StateChanged(object? sender, EventArgs e)
+    {
+        if (WindowState == WindowState.Maximized)
+        {
+            RootBorder.Padding = new Thickness(7);
+            MaximizeButton.Content = "❐";
+        }
+        else
+        {
+            RootBorder.Padding = new Thickness(0);
+            MaximizeButton.Content = "□";
+        }
+    }
+
+    private void MinimizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState.Minimized;
+    }
+
+    private void MaximizeButton_Click(object sender, RoutedEventArgs e)
+    {
+        WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+    }
+
+    private void CloseButton_Click(object sender, RoutedEventArgs e)
+    {
+        Close();
+    }
+
     private async void MainWindow_Loaded(object sender, RoutedEventArgs e)
     {
         _hotkeyManager.Attach(this);
@@ -118,6 +167,7 @@ public partial class MainWindow : Window
         if (!_replayEngine.RefreshFfmpegPath())
         {
             StatusText.Text = "FFmpeg not found — run 'winget install Gyan.FFmpeg' or place ffmpeg.exe next to AntizinClips.exe.";
+            UpdateBufferIndicator();
             return;
         }
 
@@ -169,7 +219,7 @@ public partial class MainWindow : Window
         if (_currentUser != null)
         {
             AccountText.Text = _currentUser.SiteId.HasValue
-                ? $"{_currentUser.DisplayName} (User ID: {_currentUser.SiteId})"
+                ? $"{_currentUser.DisplayName} · ID {_currentUser.SiteId}"
                 : _currentUser.DisplayName;
             LoginButton.Visibility = Visibility.Collapsed;
             LogoutButton.Visibility = Visibility.Visible;
@@ -261,8 +311,25 @@ public partial class MainWindow : Window
         else
         {
             BufferToggleButton.Content = "Start Buffer";
-            BufferToggleButton.Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#244C2D"));
-            BufferToggleButton.BorderBrush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#357042"));
+            BufferToggleButton.Background = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1E4627"));
+            BufferToggleButton.BorderBrush = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#2E6B3C"));
+        }
+        UpdateBufferIndicator();
+    }
+
+    private void UpdateBufferIndicator()
+    {
+        if (_replayEngine.IsRunning)
+        {
+            StatusDot.Fill = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#22C55E"));
+            StatusPillText.Text = $"Buffering · {_config.LookbackSeconds}s";
+            StatusPillText.Foreground = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#D4F8DF"));
+        }
+        else
+        {
+            StatusDot.Fill = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#71717A"));
+            StatusPillText.Text = "Stopped";
+            StatusPillText.Foreground = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#A1A1AA"));
         }
     }
 
@@ -283,6 +350,7 @@ public partial class MainWindow : Window
             var clip = await _replayEngine.SaveReplayAsync(_config);
             _clips.Insert(0, clip);
             ConfigStore.SaveClips(_clips);
+            UpdateClipEmptyState();
 
             StatusText.Text = $"Saved locally: {Path.GetFileName(clip.FilePath)}";
             if (fromHotkey)
@@ -311,7 +379,7 @@ public partial class MainWindow : Window
     private void HotkeyButton_Click(object sender, RoutedEventArgs e)
     {
         _capturingHotkey = true;
-        HotkeyButton.Content = "Press key combo...";
+        HotkeyButton.Content = "Press key...";
     }
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -329,7 +397,7 @@ public partial class MainWindow : Window
         if (key == Key.Escape)
         {
             _capturingHotkey = false;
-            HotkeyButton.Content = HotkeyManager.FormatHotkey(_config.HotkeyModifiers, _config.HotkeyVirtualKey);
+            UpdateHotkeyUi();
             return;
         }
 
@@ -342,12 +410,12 @@ public partial class MainWindow : Window
             _config.HotkeyModifiers = mods;
             _config.HotkeyVirtualKey = vk;
             ConfigStore.SaveConfig(_config);
-            HotkeyButton.Content = HotkeyManager.FormatHotkey(mods, vk);
+            UpdateHotkeyUi();
             StatusText.Text = $"Hotkey set to {HotkeyButton.Content}";
         }
         else
         {
-            HotkeyButton.Content = HotkeyManager.FormatHotkey(_config.HotkeyModifiers, _config.HotkeyVirtualKey);
+            UpdateHotkeyUi();
             StatusText.Text = "Could not register that hotkey (it may be reserved by Windows).";
         }
     }
@@ -379,10 +447,7 @@ public partial class MainWindow : Window
     {
         _config.LookbackSeconds = Math.Clamp(seconds, 5, 600);
         ConfigStore.SaveConfig(_config);
-        if (_replayEngine.IsRunning)
-        {
-            StatusText.Text = $"Buffering ({_config.LookbackSeconds}s lookback)";
-        }
+        UpdateBufferIndicator();
     }
 
     private async void Settings_SelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -520,6 +585,7 @@ public partial class MainWindow : Window
 
         _clips.Remove(clip);
         ConfigStore.SaveClips(_clips);
+        UpdateClipEmptyState();
         StatusText.Text = $"Deleted local clip '{clip.Title}'.";
     }
 

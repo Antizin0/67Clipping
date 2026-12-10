@@ -60,7 +60,17 @@ public sealed class LocalClip
     [JsonIgnore]
     public string StatusLabel => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
         ? "Shared"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "Uploaded (Private)" : "Local only");
+        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "Private" : "Local Only");
+
+    [JsonIgnore]
+    public string StatusBadgeBackground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
+        ? "#2A3166"
+        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#3B311B" : "#222229");
+
+    [JsonIgnore]
+    public string StatusBadgeForeground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
+        ? "#9AA6FF"
+        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#FBBF24" : "#A1A1AA");
 
     [JsonIgnore]
     public string SizeLabel => SizeBytes < 1024 * 1024
@@ -68,7 +78,7 @@ public sealed class LocalClip
         : $"{SizeBytes / (1024.0 * 1024.0):F1} MB";
 
     [JsonIgnore]
-    public string MetaLabel => $"{SizeLabel} · {DurationSeconds:F0}s · {CreatedAtUtc.ToLocalTime():g} · {StatusLabel}";
+    public string MetaLabel => $"{SizeLabel} · {DurationSeconds:F0}s · {CreatedAtUtc.ToLocalTime():g}";
 }
 
 public sealed class MeResponse

@@ -149,7 +149,7 @@ public sealed class ReplayEngine : IDisposable
                         loopback.StartRecording();
                         audioTask = PumpAudioPipeAsync(audioPipe, wf, queue, () => queuedBytes, delta => Interlocked.Add(ref queuedBytes, delta), audioCts.Token);
 
-                        audioArgs = $"-thread_queue_size 512 -f {pcmFmt} -ar {wf.SampleRate} -ac {wf.Channels} -i \"\\\\.\\pipe\\{pipeName}\" ";
+                        audioArgs = $"-f {pcmFmt} -ar {wf.SampleRate} -ac {wf.Channels} -i \"\\\\.\\pipe\\{pipeName}\" ";
                         audioMap = "-map 0:v:0 -map 1:a:0 -c:a aac -b:a 160k -ac 2 ";
                         _audioActive = true;
                     }
@@ -177,8 +177,8 @@ public sealed class ReplayEngine : IDisposable
                     : "";
 
                 string videoInput = useDda
-                    ? $"-thread_queue_size 512 -f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1,hwdownload,format=bgra{scaleFilter}\" "
-                    : $"-thread_queue_size 512 -f gdigrab -framerate {fps} -draw_mouse 1 -i desktop ";
+                    ? $"-f lavfi -i \"ddagrab=framerate={fps}:draw_mouse=1,hwdownload,format=bgra{scaleFilter}\" "
+                    : $"-f gdigrab -framerate {fps} -draw_mouse 1 -i desktop ";
 
                 string vfArg = useDda
                     ? "-vf \"format=yuv420p\" "
