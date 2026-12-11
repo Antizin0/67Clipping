@@ -29,7 +29,7 @@ public sealed class UpdateManifest
 public static class UpdateChecker
 {
     private const string GitHubManifestUrl =
-        "https://github.com/Antizin0/antizin-clips/releases/latest/download/latest.json";
+        "https://github.com/Antizin0/67Clipping/releases/latest/download/latest.json";
 
     public static Version CurrentVersion
     {
