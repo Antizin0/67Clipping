@@ -70,6 +70,11 @@ export default {
       return handleGetClipVideo(request, env, publicVideoMatch[1], true);
     }
 
+    const oembedMatch = url.pathname.match(/^\/c\/([a-zA-Z0-9-]+)\/oembed\.json$/);
+    if (oembedMatch && request.method === "GET") {
+      return handlePublicClipOEmbed(url, env, oembedMatch[1]);
+    }
+
     const publicPageMatch = url.pathname.match(/^\/c\/([a-zA-Z0-9-]+)$/);
     if (publicPageMatch && request.method === "GET") {
       return handlePublicClipPage(url, env, publicPageMatch[1]);
@@ -84,12 +89,34 @@ export default {
       return handleReleaseAsset(env, "releases/latest.json", "application/json; charset=utf-8", null, "no-cache");
     }
 
-    if ((url.pathname === "/download" || url.pathname === "/app/AntizinClips-Setup.exe") && (request.method === "GET" || request.method === "HEAD")) {
-      return handleReleaseAsset(env, "releases/AntizinClips-Setup.exe", "application/vnd.microsoft.portable-executable", "AntizinClips-Setup.exe", "public, max-age=300", request.method === "HEAD");
+    if (
+      (url.pathname === "/download" ||
+        url.pathname === "/app/67Clipping-Setup.exe" ||
+        url.pathname === "/app/AntizinClips-Setup.exe") &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return handleReleaseAsset(
+        env,
+        "releases/67Clipping-Setup.exe",
+        "application/vnd.microsoft.portable-executable",
+        "67Clipping-Setup.exe",
+        "public, max-age=300",
+        request.method === "HEAD"
+      );
     }
 
-    if (url.pathname === "/app/AntizinClips.exe" && (request.method === "GET" || request.method === "HEAD")) {
-      return handleReleaseAsset(env, "releases/AntizinClips.exe", "application/vnd.microsoft.portable-executable", "AntizinClips.exe", "public, max-age=300", request.method === "HEAD");
+    if (
+      (url.pathname === "/app/67Clipping.exe" || url.pathname === "/app/AntizinClips.exe") &&
+      (request.method === "GET" || request.method === "HEAD")
+    ) {
+      return handleReleaseAsset(
+        env,
+        "releases/67Clipping.exe",
+        "application/vnd.microsoft.portable-executable",
+        "67Clipping.exe",
+        "public, max-age=300",
+        request.method === "HEAD"
+      );
     }
 
     if (url.pathname === "/" && request.method === "GET") {
@@ -288,7 +315,7 @@ async function handleAppLogin(request, url, env) {
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Authorize Antizin Clips</title>
+  <title>Authorize 67 Clipping</title>
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, sans-serif; background: #0f0f10; color: #eee; padding: 24px; }
     .box { max-width: 380px; width: 100%; background: #161619; border: 1px solid #2b2b30; border-radius: 10px; padding: 22px; text-align: center; }
@@ -298,7 +325,7 @@ async function handleAppLogin(request, url, env) {
 </head>
 <body>
   <div class="box">
-    <div style="font-weight:600;font-size:17px;">Connect Antizin Clips App</div>
+    <div style="font-weight:600;font-size:17px;">Connect 67 Clipping App</div>
     <div class="meta">Signed in as <strong>${name}</strong></div>
     <form method="POST" action="/auth/app-authorize">
       <input type="hidden" name="port" value="${port}" />
@@ -497,7 +524,16 @@ async function handleUploadClip(request, url, env) {
   const safeExt = ALLOWED_VIDEO_EXTENSIONS.has(ext) ? ext : "mp4";
   const r2Key = `clips/${session.id}/${clipId}.${safeExt}`;
   const contentType = isVideoMime ? file.type : `video/${safeExt === "mov" ? "quicktime" : safeExt}`;
-  const createdAt = new Date().toISOString();
+  const rawCreatedAt = formData.get("created_at");
+  const parsedCreatedMs = typeof rawCreatedAt === "string" ? Date.parse(rawCreatedAt) : NaN;
+  const createdAt = Number.isFinite(parsedCreatedMs)
+    ? new Date(parsedCreatedMs).toISOString()
+    : new Date().toISOString();
+  const rawTakenTz = formData.get("taken_tz");
+  const takenTz =
+    typeof rawTakenTz === "string" && rawTakenTz.trim().length > 0 && rawTakenTz.trim().length <= 64
+      ? rawTakenTz.trim()
+      : null;
 
   let userSiteId = session.site_id ?? null;
   if (userSiteId == null) {
@@ -521,8 +557,8 @@ async function handleUploadClip(request, url, env) {
 
   try {
     await env.DB.prepare(
-      `INSERT INTO clips (id, user_site_id, user_id, title, r2_key, content_type, size_bytes, is_public, width, height, duration_seconds, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO clips (id, user_site_id, user_id, title, r2_key, content_type, size_bytes, is_public, width, height, duration_seconds, created_at, taken_tz)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
       .bind(
         clipId,
@@ -536,7 +572,8 @@ async function handleUploadClip(request, url, env) {
         width,
         height,
         durationSeconds,
-        createdAt
+        createdAt,
+        takenTz
       )
       .run();
   } catch (err) {
@@ -596,13 +633,33 @@ async function handleSetClipVisibility(request, url, env, clipId, makePublic) {
   );
 }
 
-async function handlePublicClipPage(url, env, clipId) {
-  if (!env.DB) {
-    return new Response("Database not configured.", { status: 503 });
+function formatClipTimestamp(createdAtIso, takenTz) {
+  const d = new Date(createdAtIso);
+  if (Number.isNaN(d.getTime())) return createdAtIso || "";
+  const opts = {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+    timeZoneName: "short",
+  };
+  if (takenTz) {
+    try {
+      return new Intl.DateTimeFormat("en-US", { ...opts, timeZone: takenTz }).format(d);
+    } catch {
+      // Fall back to UTC for invalid timezone strings
+    }
   }
+  return new Intl.DateTimeFormat("en-US", { ...opts, timeZone: "UTC" }).format(d);
+}
+
+async function loadPublicClipEmbedData(url, env, clipId) {
+  if (!env.DB) return { error: new Response("Database not configured.", { status: 503 }) };
 
   const clip = await env.DB.prepare(
-    `SELECT c.id, c.title, c.content_type, c.size_bytes, c.width, c.height, c.created_at,
+    `SELECT c.id, c.title, c.content_type, c.size_bytes, c.width, c.height, c.created_at, c.taken_tz,
             u.username, u.global_name, u.avatar, u.id AS discord_id
      FROM clips c
      LEFT JOIN users u ON u.id = c.user_id
@@ -611,27 +668,63 @@ async function handlePublicClipPage(url, env, clipId) {
     .bind(clipId)
     .first();
 
-  if (!clip) {
-    return new Response("Clip not found.", { status: 404 });
-  }
+  if (!clip) return { error: new Response("Clip not found.", { status: 404 }) };
 
   const author = clip.global_name || clip.username || "User";
-  const pageUrl = `${url.origin}/c/${clip.id}`;
-  const videoUrl = `${url.origin}/c/${clip.id}/video`;
-  const width = clip.width || 1920;
-  const height = clip.height || 1080;
-  const contentType = clip.content_type || "video/mp4";
+  return {
+    clip,
+    author,
+    siteHeader: `antizin.xyz | ${author}`,
+    takenAtText: formatClipTimestamp(clip.created_at, clip.taken_tz),
+    pageUrl: `${url.origin}/c/${clip.id}`,
+    videoUrl: `${url.origin}/c/${clip.id}/video`,
+    oembedUrl: `${url.origin}/c/${clip.id}/oembed.json`,
+    width: clip.width || 1920,
+    height: clip.height || 1080,
+    contentType: clip.content_type || "video/mp4",
+  };
+}
+
+async function handlePublicClipOEmbed(url, env, clipId) {
+  const data = await loadPublicClipEmbedData(url, env, clipId);
+  if (data.error) return data.error;
+
+  const payload = {
+    version: "1.0",
+    type: "video",
+    provider_name: data.siteHeader,
+    provider_url: url.origin,
+    author_name: data.takenAtText,
+    title: data.clip.title,
+    width: data.width,
+    height: data.height,
+    html: `<video src="${escapeHtml(data.videoUrl)}" controls></video>`,
+  };
+
+  return new Response(JSON.stringify(payload), {
+    headers: {
+      "content-type": "application/json; charset=utf-8",
+      "cache-control": "public, max-age=60",
+    },
+  });
+}
+
+async function handlePublicClipPage(url, env, clipId) {
+  const data = await loadPublicClipEmbedData(url, env, clipId);
+  if (data.error) return data.error;
+
+  const { clip, siteHeader, takenAtText, pageUrl, videoUrl, oembedUrl, width, height, contentType } = data;
 
   const html = `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>${escapeHtml(clip.title)}</title>
+  <title>${escapeHtml(clip.title)} - 67 Clipping</title>
   <meta property="og:type" content="video.other" />
-  <meta property="og:site_name" content="antizin" />
+  <meta property="og:site_name" content="${escapeHtml(siteHeader)}" />
   <meta property="og:title" content="${escapeHtml(clip.title)}" />
-  <meta property="og:description" content="Clip by ${escapeHtml(author)}" />
+  <meta property="og:description" content="${escapeHtml(takenAtText)}" />
   <meta property="og:url" content="${escapeHtml(pageUrl)}" />
   <meta property="og:video" content="${escapeHtml(videoUrl)}" />
   <meta property="og:video:url" content="${escapeHtml(videoUrl)}" />
@@ -641,23 +734,27 @@ async function handlePublicClipPage(url, env, clipId) {
   <meta property="og:video:height" content="${height}" />
   <meta name="twitter:card" content="player" />
   <meta name="twitter:title" content="${escapeHtml(clip.title)}" />
+  <meta name="twitter:description" content="${escapeHtml(takenAtText)}" />
   <meta name="twitter:player" content="${escapeHtml(pageUrl)}" />
   <meta name="twitter:player:stream" content="${escapeHtml(videoUrl)}" />
   <meta name="twitter:player:stream:content_type" content="${escapeHtml(contentType)}" />
   <meta name="twitter:player:width" content="${width}" />
   <meta name="twitter:player:height" content="${height}" />
+  <link rel="alternate" type="application/json+oembed" href="${escapeHtml(oembedUrl)}" title="${escapeHtml(clip.title)}" />
   <style>
     body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, sans-serif; background: #0f0f10; color: #eee; padding: 24px; box-sizing: border-box; }
     .wrap { width: 100%; max-width: 900px; }
-    .title { font-size: 18px; font-weight: 600; margin-bottom: 6px; }
-    .meta { color: #9a9aa4; font-size: 14px; margin-bottom: 14px; }
+    .site { color: #b5b5c0; font-size: 13px; font-weight: 600; margin-bottom: 3px; }
+    .meta { color: #8b8b95; font-size: 13px; margin-bottom: 6px; }
+    .title { font-size: 18px; font-weight: 600; margin-bottom: 14px; }
     video { width: 100%; max-height: 75vh; border-radius: 8px; background: #000; border: 1px solid #26262b; }
   </style>
 </head>
 <body>
   <div class="wrap">
+    <div class="site">${escapeHtml(siteHeader)}</div>
+    <div class="meta">${escapeHtml(takenAtText)}</div>
     <div class="title">${escapeHtml(clip.title)}</div>
-    <div class="meta">Shared by ${escapeHtml(author)}</div>
     <video controls autoplay playsinline preload="metadata" src="${escapeHtml(videoUrl)}"></video>
   </div>
 </body>
@@ -1120,7 +1217,7 @@ const INDEX_HTML = `<!doctype html>
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>Clips</title>
+  <title>67 Clipping</title>
   <style>
     * {
       box-sizing: border-box;
@@ -1647,6 +1744,8 @@ const INDEX_HTML = `<!doctype html>
           if (meta.width) formData.set("width", String(meta.width));
           if (meta.height) formData.set("height", String(meta.height));
           if (meta.thumbBlob) formData.set("thumbnail", meta.thumbBlob, "thumb.jpg");
+          const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+          if (tz) formData.set("taken_tz", tz);
           const res = await fetch("/api/clips", { method: "POST", body: formData });
           const payload = await res.json();
           if (!res.ok) {

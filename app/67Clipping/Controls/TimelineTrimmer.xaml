@@ -1,4 +1,4 @@
-<UserControl x:Class="AntizinClips.Controls.TimelineTrimmer"
+<UserControl x:Class="SixSevenClipping.Controls.TimelineTrimmer"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              Height="88"

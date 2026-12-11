@@ -5,7 +5,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Interop;
 
-namespace AntizinClips.Services;
+namespace SixSevenClipping.Services;
 
 public sealed class HotkeyManager : IDisposable
 {

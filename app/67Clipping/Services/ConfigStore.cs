@@ -3,9 +3,9 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
-using AntizinClips.Models;
+using SixSevenClipping.Models;
 
-namespace AntizinClips.Services;
+namespace SixSevenClipping.Services;
 
 public static class ConfigStore
 {
@@ -16,6 +16,11 @@ public static class ConfigStore
 
     public static string AppDataDir { get; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        "67Clipping"
+    );
+
+    private static string LegacyAppDataDir { get; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
         "AntizinClips"
     );
 
@@ -25,8 +30,27 @@ public static class ConfigStore
     private static string ConfigPath => Path.Combine(AppDataDir, "config.json");
     private static string ClipsPath => Path.Combine(AppDataDir, "clips.json");
 
+    private static void MigrateLegacyDataIfNeeded()
+    {
+        if (!Directory.Exists(LegacyAppDataDir)) return;
+        Directory.CreateDirectory(AppDataDir);
+
+        string legacyConfig = Path.Combine(LegacyAppDataDir, "config.json");
+        if (!File.Exists(ConfigPath) && File.Exists(legacyConfig))
+        {
+            File.Copy(legacyConfig, ConfigPath, overwrite: false);
+        }
+
+        string legacyClips = Path.Combine(LegacyAppDataDir, "clips.json");
+        if (!File.Exists(ClipsPath) && File.Exists(legacyClips))
+        {
+            File.Copy(legacyClips, ClipsPath, overwrite: false);
+        }
+    }
+
     public static AppConfig LoadConfig()
     {
+        MigrateLegacyDataIfNeeded();
         Directory.CreateDirectory(AppDataDir);
         if (!File.Exists(ConfigPath))
         {

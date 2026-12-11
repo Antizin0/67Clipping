@@ -11,9 +11,9 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using AntizinClips.Models;
+using SixSevenClipping.Models;
 
-namespace AntizinClips.Services;
+namespace SixSevenClipping.Services;
 
 public sealed class ApiClient : IDisposable
 {
@@ -92,7 +92,7 @@ public sealed class ApiClient : IDisposable
                 throw new InvalidOperationException("Invalid login callback.");
             }
 
-            await WriteHtmlResponseAsync(ctx.Response, 200, "Signed in to Antizin Clips! You can close this tab and return to the app.");
+            await WriteHtmlResponseAsync(ctx.Response, 200, "Signed in to 67 Clipping! You can close this tab and return to the app.");
             return token;
         }
     }
@@ -112,6 +112,11 @@ public sealed class ApiClient : IDisposable
         using var form = new CleanMultipartContent();
         form.AddField("title", clip.Title ?? "Clip");
         form.AddField("is_public", makePublic ? "1" : "0");
+        form.AddField("created_at", clip.CreatedAtUtc.ToUniversalTime().ToString("O"));
+        if (TimeZoneInfo.TryConvertWindowsIdToIanaId(TimeZoneInfo.Local.Id, out string? ianaTz) && !string.IsNullOrWhiteSpace(ianaTz))
+        {
+            form.AddField("taken_tz", ianaTz);
+        }
         if (clip.Width > 0) form.AddField("width", clip.Width.ToString());
         if (clip.Height > 0) form.AddField("height", clip.Height.ToString());
         if (clip.DurationSeconds > 0) form.AddField("duration_seconds", clip.DurationSeconds.ToString("F1"));
@@ -143,7 +148,7 @@ public sealed class ApiClient : IDisposable
 
     private sealed class CleanMultipartContent : HttpContent
     {
-        private readonly string _boundary = "----AntizinBoundary" + Guid.NewGuid().ToString("N");
+        private readonly string _boundary = "----Clip67Boundary" + Guid.NewGuid().ToString("N");
         private readonly List<(string Header, byte[] Body)> _parts = new();
         private readonly List<(string Header, string FilePath, long FileLength)> _fileParts = new();
 

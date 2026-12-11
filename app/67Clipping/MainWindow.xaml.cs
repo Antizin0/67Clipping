@@ -14,11 +14,11 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
-using AntizinClips.Models;
-using AntizinClips.Services;
+using SixSevenClipping.Models;
+using SixSevenClipping.Services;
 using Forms = System.Windows.Forms;
 
-namespace AntizinClips;
+namespace SixSevenClipping;
 
 public sealed class ThumbnailImageConverter : IValueConverter
 {
@@ -272,12 +272,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _trayIcon = new Forms.NotifyIcon
         {
             Icon = SystemIcons.Application,
-            Text = "Antizin Clips",
+            Text = "67 Clipping",
             Visible = true,
         };
 
         var menu = new Forms.ContextMenuStrip();
-        menu.Items.Add("Open Antizin Clips", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
+        menu.Items.Add("Open 67 Clipping", null, (_, _) => Dispatcher.Invoke(RestoreFromTray));
         menu.Items.Add("Save Clip Now", null, (_, _) => Dispatcher.Invoke(() => _ = SaveClipAsync(fromHotkey: false)));
         menu.Items.Add(new Forms.ToolStripSeparator());
         menu.Items.Add("Exit", null, (_, _) => Dispatcher.Invoke(ExitApplication));
@@ -338,7 +338,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         if (!_replayEngine.RefreshFfmpegPath())
         {
-            StatusText.Text = "FFmpeg not found — run 'winget install Gyan.FFmpeg' or place ffmpeg.exe next to AntizinClips.exe.";
+            StatusText.Text = "FFmpeg not found — run 'winget install Gyan.FFmpeg' or place ffmpeg.exe next to 67Clipping.exe.";
             UpdateBufferIndicator();
             return;
         }
@@ -446,7 +446,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         {
             e.Cancel = true;
             Hide();
-            _trayIcon?.ShowBalloonTip(2000, "Antizin Clips", "Still recording replay buffer in the background.", Forms.ToolTipIcon.Info);
+            _trayIcon?.ShowBalloonTip(2000, "67 Clipping", "Still recording replay buffer in the background.", Forms.ToolTipIcon.Info);
             return;
         }
 

@@ -1,4 +1,4 @@
-name: Build AntizinClips Windows App
+name: Build 67 Clipping Windows App
 
 on:
   push:
@@ -17,10 +17,10 @@ jobs:
           dotnet-version: "8.0.x"
 
       - name: Publish single-file win-x64 executable
-        run: dotnet publish app/AntizinClips/AntizinClips.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+        run: dotnet publish app/67Clipping/67Clipping.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
 
-      - name: Upload AntizinClips artifact
+      - name: Upload 67Clipping artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AntizinClips-win-x64
-          path: publish/AntizinClips.exe
+          name: 67Clipping-win-x64
+          path: publish/67Clipping.exe

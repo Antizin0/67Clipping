@@ -2,12 +2,12 @@ using System;
 using System.Threading;
 using System.Windows;
 
-namespace AntizinClips;
+namespace SixSevenClipping;
 
 public partial class App : System.Windows.Application
 {
-    private const string MutexName = "AntizinClips_SingleInstance_Mutex";
-    public const string RestoreEventName = "AntizinClips_RestoreWindow_Event";
+    private const string MutexName = "SixSevenClipping_SingleInstance_Mutex";
+    public const string RestoreEventName = "SixSevenClipping_RestoreWindow_Event";
 
     private Mutex? _instanceMutex;
 

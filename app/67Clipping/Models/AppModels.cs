@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
 
-namespace AntizinClips.Models;
+namespace SixSevenClipping.Models;
 
 public sealed class AppConfig
 {
@@ -17,7 +17,7 @@ public sealed class AppConfig
     public uint HotkeyVirtualKey { get; set; } = 0x78; // VK_F9
     public string OutputDirectory { get; set; } = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.MyVideos),
-        "AntizinClips"
+        "67Clipping"
     );
     public bool AutoStartBuffer { get; set; } = true;
     public double PlayerVolume { get; set; } = 0.8;

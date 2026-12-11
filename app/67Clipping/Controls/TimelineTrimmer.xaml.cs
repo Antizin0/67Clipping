@@ -7,7 +7,7 @@ using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
-namespace AntizinClips.Controls;
+namespace SixSevenClipping.Controls;
 
 public partial class TimelineTrimmer : System.Windows.Controls.UserControl
 {

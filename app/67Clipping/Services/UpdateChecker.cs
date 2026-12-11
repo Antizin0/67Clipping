@@ -9,7 +9,7 @@ using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace AntizinClips.Services;
+namespace SixSevenClipping.Services;
 
 public sealed class UpdateManifest
 {
@@ -47,7 +47,7 @@ public static class UpdateChecker
     public static async Task<UpdateManifest?> CheckForUpdateAsync(string siteBaseUrl, CancellationToken ct = default)
     {
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(12) };
-        http.DefaultRequestHeaders.UserAgent.ParseAdd($"AntizinClips/{CurrentVersionString}");
+        http.DefaultRequestHeaders.UserAgent.ParseAdd($"67Clipping/{CurrentVersionString}");
 
         string[] urls =
         {
@@ -98,18 +98,18 @@ public static class UpdateChecker
             throw new InvalidOperationException("No download URL provided in update manifest.");
         }
 
-        string tempDir = Path.Combine(Path.GetTempPath(), "AntizinClipsUpdate");
+        string tempDir = Path.Combine(Path.GetTempPath(), "67ClippingUpdate");
         Directory.CreateDirectory(tempDir);
 
         bool downloadingInstaller = useInstaller || string.IsNullOrWhiteSpace(manifest.ExeUrl);
-        string fileName = downloadingInstaller ? "AntizinClips-Setup.exe" : "AntizinClips.exe";
+        string fileName = downloadingInstaller ? "67Clipping-Setup.exe" : "67Clipping.exe";
         string destPath = Path.Combine(tempDir, fileName);
 
         onProgress($"Downloading v{manifest.Version}...");
 
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(10) })
         {
-            http.DefaultRequestHeaders.UserAgent.ParseAdd($"AntizinClips/{CurrentVersionString}");
+            http.DefaultRequestHeaders.UserAgent.ParseAdd($"67Clipping/{CurrentVersionString}");
             using var res = await http.GetAsync(downloadUrl, HttpCompletionOption.ResponseHeadersRead, ct);
             res.EnsureSuccessStatusCode();
 

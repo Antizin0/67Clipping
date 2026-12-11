@@ -10,10 +10,10 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using AntizinClips.Models;
+using SixSevenClipping.Models;
 using NAudio.Wave;
 
-namespace AntizinClips.Services;
+namespace SixSevenClipping.Services;
 
 public sealed class ReplayEngine : IDisposable
 {
@@ -48,7 +48,7 @@ public sealed class ReplayEngine : IDisposable
         if (_isRunning) return;
         if (!RefreshFfmpegPath() || string.IsNullOrWhiteSpace(FfmpegPath))
         {
-            throw new FileNotFoundException("ffmpeg.exe was not found. Install FFmpeg (winget install Gyan.FFmpeg) or place ffmpeg.exe next to AntizinClips.exe.");
+            throw new FileNotFoundException("ffmpeg.exe was not found. Install FFmpeg (winget install Gyan.FFmpeg) or place ffmpeg.exe next to 67Clipping.exe.");
         }
 
         _cts = new CancellationTokenSource();
@@ -122,7 +122,7 @@ public sealed class ReplayEngine : IDisposable
                         loopback = new WasapiLoopbackCapture();
                         var wf = loopback.WaveFormat;
                         string pcmFmt = wf.Encoding == WaveFormatEncoding.IeeeFloat ? "f32le" : "s16le";
-                        pipeName = $"antizin_audio_{Environment.ProcessId}_{Guid.NewGuid():N}";
+                        pipeName = $"clip67_audio_{Environment.ProcessId}_{Guid.NewGuid():N}";
                         audioPipe = new NamedPipeServerStream(
                             pipeName,
                             PipeDirection.Out,
@@ -393,7 +393,7 @@ public sealed class ReplayEngine : IDisposable
         {
             outputPath = Path.Combine(config.OutputDirectory, $"clip_{stamp}_{suffix++}.mp4");
         }
-        string concatPath = Path.Combine(Path.GetTempPath(), $"antizin_concat_{Guid.NewGuid():N}.txt");
+        string concatPath = Path.Combine(Path.GetTempPath(), $"clip67_concat_{Guid.NewGuid():N}.txt");
 
         try
         {

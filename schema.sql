@@ -20,7 +20,8 @@ CREATE TABLE IF NOT EXISTS clips (
   width INTEGER,
   height INTEGER,
   duration_seconds REAL,
-  created_at TEXT NOT NULL
+  created_at TEXT NOT NULL,
+  taken_tz TEXT
 );
 
 CREATE INDEX IF NOT EXISTS idx_clips_user_created ON clips (user_id, created_at DESC);

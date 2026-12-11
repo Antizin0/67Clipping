@@ -1,4 +1,4 @@
-name: Release AntizinClips
+name: Release 67 Clipping
 
 on:
   push:
@@ -35,10 +35,10 @@ jobs:
         with:
           dotnet-version: "8.0.x"
 
-      - name: Publish AntizinClips.exe
+      - name: Publish 67Clipping.exe
         shell: pwsh
         run: |
-          dotnet publish app/AntizinClips/AntizinClips.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -p:IncludeSourceRevisionInInformationalVersion=false -o publish
+          dotnet publish app/67Clipping/67Clipping.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -p:IncludeSourceRevisionInInformationalVersion=false -o publish
 
       - name: Stage FFmpeg binaries for installer
         shell: pwsh
@@ -53,16 +53,16 @@ jobs:
       - name: Build Inno Setup installer
         shell: pwsh
         run: |
-          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/AntizinClips.iss
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/67Clipping.iss
 
       - name: Generate latest.json
         shell: pwsh
         run: |
           $manifest = @{
             version = "${{ steps.ver.outputs.version }}"
-            installer_url = "https://antizin.xyz/app/AntizinClips-Setup.exe"
-            exe_url = "https://antizin.xyz/app/AntizinClips.exe"
-            notes = "Antizin Clips v${{ steps.ver.outputs.version }}"
+            installer_url = "https://antizin.xyz/app/67Clipping-Setup.exe"
+            exe_url = "https://antizin.xyz/app/67Clipping.exe"
+            notes = "67 Clipping v${{ steps.ver.outputs.version }}"
           } | ConvertTo-Json
           [IO.File]::WriteAllText("latest.json", $manifest)
 
@@ -70,8 +70,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
-          name: Antizin Clips ${{ steps.ver.outputs.tag }}
+          name: 67 Clipping ${{ steps.ver.outputs.tag }}
           files: |
-            installer/Output/AntizinClips-Setup.exe
-            publish/AntizinClips.exe
+            installer/Output/67Clipping-Setup.exe
+            publish/67Clipping.exe
             latest.json
