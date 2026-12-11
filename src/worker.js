@@ -1519,12 +1519,23 @@ const INDEX_HTML = `<!doctype html>
         <div style="margin-bottom:10px;font-weight:600;">Upload Clip</div>
         <div class="row">
           <input type="text" name="title" placeholder="Clip title (optional)" maxlength="120" />
-          <input type="file" name="file" accept="video/*,.mp4,.webm,.mov,.mkv" required />
+          <input id="clipFileInput" type="file" name="file" accept="video/*,.mp4,.webm,.mov,.mkv" style="display:none;" />
+          <button id="browseBtn" type="button">Browse</button>
+          <span id="fileNameLabel" class="meta" style="margin:0;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">No file selected</span>
           <button type="submit">Upload</button>
         </div>
         <div id="uploadStatus" class="meta" style="margin-top:8px;"></div>
       \`;
       main.appendChild(uploadBox);
+
+      const clipFileInput = uploadBox.querySelector("#clipFileInput");
+      const browseBtn = uploadBox.querySelector("#browseBtn");
+      const fileNameLabel = uploadBox.querySelector("#fileNameLabel");
+      browseBtn.addEventListener("click", () => clipFileInput.click());
+      clipFileInput.addEventListener("change", () => {
+        const f = clipFileInput.files && clipFileInput.files[0];
+        fileNameLabel.textContent = f ? f.name : "No file selected";
+      });
 
       const clipsHead = document.createElement("div");
       clipsHead.className = "clips-head";
@@ -1575,20 +1586,21 @@ const INDEX_HTML = `<!doctype html>
 
       uploadBox.addEventListener("submit", async (e) => {
         e.preventDefault();
+        const pickedFile = clipFileInput.files ? clipFileInput.files[0] : null;
+        if (!pickedFile) {
+          statusEl.textContent = "Please choose a video file first.";
+          return;
+        }
         const formData = new FormData(uploadBox);
-        const fileInput = uploadBox.querySelector('input[name="file"]');
-        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
         const submitBtn = uploadBox.querySelector("button[type=submit]");
         submitBtn.disabled = true;
         statusEl.textContent = "Uploading...";
         try {
-          if (pickedFile) {
-            const meta = await extractVideoPreview(pickedFile);
-            if (meta.duration) formData.set("duration_seconds", meta.duration.toFixed(1));
-            if (meta.width) formData.set("width", String(meta.width));
-            if (meta.height) formData.set("height", String(meta.height));
-            if (meta.thumbBlob) formData.set("thumbnail", meta.thumbBlob, "thumb.jpg");
-          }
+          const meta = await extractVideoPreview(pickedFile);
+          if (meta.duration) formData.set("duration_seconds", meta.duration.toFixed(1));
+          if (meta.width) formData.set("width", String(meta.width));
+          if (meta.height) formData.set("height", String(meta.height));
+          if (meta.thumbBlob) formData.set("thumbnail", meta.thumbBlob, "thumb.jpg");
           const res = await fetch("/api/clips", { method: "POST", body: formData });
           const payload = await res.json();
           if (!res.ok) {
@@ -1596,6 +1608,7 @@ const INDEX_HTML = `<!doctype html>
           } else {
             statusEl.textContent = "Uploaded.";
             uploadBox.reset();
+            fileNameLabel.textContent = "No file selected";
             await loadClips(clipsContainer, openClipModal);
           }
         } catch {
