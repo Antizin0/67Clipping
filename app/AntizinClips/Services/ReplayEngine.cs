@@ -612,8 +612,12 @@ public sealed class ReplayEngine : IDisposable
         clip.ShareUrl = null;
     }
 
-    private async Task<(int width, int height, double duration)> ProbeClipAsync(string path)
+    public async Task<(int width, int height, double duration)> ProbeClipAsync(string path)
     {
+        if (string.IsNullOrWhiteSpace(FfprobePath))
+        {
+            RefreshFfmpegPath();
+        }
         if (string.IsNullOrWhiteSpace(FfprobePath) || !File.Exists(FfprobePath))
         {
             return (0, 0, 0);

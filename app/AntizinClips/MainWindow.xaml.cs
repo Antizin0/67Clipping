@@ -73,6 +73,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _playerPlaying;
     private bool _isScrubbing;
     private bool _wasPlayingBeforeScrub;
+    private double _lastPlayheadSec;
     private double _cardWidth = 285;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -134,6 +135,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _isScrubbing = false;
             if (PlayerMedia.Source == null) return;
             double clamped = ClampPlaybackSeconds(sec);
+            _lastPlayheadSec = clamped;
             PlayerMedia.Position = TimeSpan.FromSeconds(clamped);
             UpdatePlayerTimeLabel(clamped);
             if (_wasPlayingBeforeScrub)
@@ -897,6 +899,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void OpenPlayerOverlay(LocalClip clip)
     {
         _activePlayerClip = clip;
+        _lastPlayheadSec = 0;
         PlayerTitleText.Text = clip.Title;
         TimelineTrimmerControl.Configure(Math.Max(0.2, clip.DurationSeconds));
         PlayerTimeText.Text = $"0:00 / {clip.DurationBadge}";
@@ -911,10 +914,37 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         _filmstripCts?.Cancel();
         _filmstripCts = new CancellationTokenSource();
-        if (clip.DurationSeconds > 0.5)
+        _ = EnsureAccurateDurationAndFilmstripAsync(clip, _filmstripCts.Token);
+    }
+
+    private async Task EnsureAccurateDurationAndFilmstripAsync(LocalClip clip, CancellationToken ct)
+    {
+        double prevDur = clip.DurationSeconds;
+        var (w, h, probedDur) = await _replayEngine.ProbeClipAsync(clip.FilePath);
+        if (ct.IsCancellationRequested || _activePlayerClip != clip) return;
+
+        bool durChanged = false;
+        if (probedDur > 0.2)
         {
-            _ = LoadFilmstripAsync(clip, clip.DurationSeconds, forceRegenerate: false, _filmstripCts.Token);
+            if (Math.Abs(probedDur - prevDur) > 0.05)
+            {
+                clip.DurationSeconds = probedDur;
+                durChanged = true;
+            }
+            if (w > 0) clip.Width = w;
+            if (h > 0) clip.Height = h;
+            TimelineTrimmerControl.SetDurationKeepHandlesIfValid(probedDur);
+            UpdatePlayerTimeLabel(_lastPlayheadSec);
+
+            if (durChanged)
+            {
+                if (!clip.IsRemoteOnly) ConfigStore.SaveClips(_clips);
+                RefreshClipListBindings();
+            }
         }
+
+        double filmDur = Math.Max(0.5, clip.DurationSeconds);
+        await LoadFilmstripAsync(clip, filmDur, forceRegenerate: prevDur <= 0.5 || durChanged, ct);
     }
 
     private async Task LoadFilmstripAsync(LocalClip clip, double durationSeconds, bool forceRegenerate, CancellationToken ct)
@@ -952,23 +982,10 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void PlayerMedia_MediaOpened(object sender, RoutedEventArgs e)
     {
-        if (PlayerMedia.NaturalDuration.HasTimeSpan)
+        if (PlayerMedia.NaturalDuration.HasTimeSpan && TimelineTrimmerControl.DurationSeconds <= 0.5)
         {
             double total = PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds;
             TimelineTrimmerControl.SetDurationKeepHandlesIfValid(total);
-
-            if (_activePlayerClip != null && (_activePlayerClip.DurationSeconds <= 0.5 || Math.Abs(_activePlayerClip.DurationSeconds - total) > 0.5))
-            {
-                bool wasUnknown = _activePlayerClip.DurationSeconds <= 0.5;
-                _activePlayerClip.DurationSeconds = total;
-                if (!_activePlayerClip.IsRemoteOnly) ConfigStore.SaveClips(_clips);
-                RefreshClipListBindings();
-
-                if (wasUnknown && _filmstripCts != null)
-                {
-                    _ = LoadFilmstripAsync(_activePlayerClip, total, forceRegenerate: true, _filmstripCts.Token);
-                }
-            }
         }
     }
 
@@ -982,7 +999,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void PlayerMedia_MediaEnded(object sender, RoutedEventArgs e)
     {
         if (_isScrubbing) return;
-        PlayerMedia.Position = TimeSpan.FromSeconds(TimelineTrimmerControl.TrimStartSeconds);
+        _lastPlayheadSec = TimelineTrimmerControl.TrimStartSeconds;
+        PlayerMedia.Position = TimeSpan.FromSeconds(_lastPlayheadSec);
         PlayerMedia.Play();
         _playerPlaying = true;
         PlayerPlayPauseButton.Content = "Pause";
@@ -1054,23 +1072,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void PlayerTimer_Tick(object? sender, EventArgs e)
     {
-        if (_isScrubbing || !PlayerMedia.NaturalDuration.HasTimeSpan) return;
+        if (_isScrubbing || PlayerMedia.Source == null) return;
         double posSec = PlayerMedia.Position.TotalSeconds;
+
+        // WPF MediaElement can clamp Position to a truncated NaturalDuration right before MediaEnded.
+        if (_playerPlaying && PlayerMedia.NaturalDuration.HasTimeSpan)
+        {
+            double natDur = PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds;
+            if (Math.Abs(posSec - natDur) < 0.01 && _lastPlayheadSec > natDur + 0.02)
+            {
+                posSec = Math.Min(TimelineTrimmerControl.DurationSeconds, _lastPlayheadSec + 0.05);
+            }
+        }
+
         bool hasEndTrim = TimelineTrimmerControl.TrimEndSeconds < TimelineTrimmerControl.DurationSeconds - 0.05;
         if (_playerPlaying && hasEndTrim && posSec >= TimelineTrimmerControl.TrimEndSeconds && TimelineTrimmerControl.TrimEndSeconds > TimelineTrimmerControl.TrimStartSeconds)
         {
             posSec = TimelineTrimmerControl.TrimStartSeconds;
             PlayerMedia.Position = TimeSpan.FromSeconds(posSec);
         }
+
+        _lastPlayheadSec = posSec;
         TimelineTrimmerControl.SetPlayhead(posSec);
         UpdatePlayerTimeLabel(posSec);
     }
 
     private void UpdatePlayerTimeLabel(double posSec)
     {
-        double totalSec = PlayerMedia.NaturalDuration.HasTimeSpan
-            ? PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds
-            : (_activePlayerClip?.DurationSeconds ?? 0);
+        double totalSec = TimelineTrimmerControl.DurationSeconds;
         int p = Math.Max(0, (int)Math.Floor(posSec));
         int t = Math.Max(0, (int)Math.Floor(totalSec));
         PlayerTimeText.Text = $"{p / 60}:{p % 60:D2} / {t / 60}:{t % 60:D2}";
@@ -1100,6 +1129,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private void TrimReset_Click(object sender, RoutedEventArgs e)
     {
         TimelineTrimmerControl.ResetTrim();
+        _lastPlayheadSec = 0;
         PlayerMedia.Position = TimeSpan.Zero;
         TimelineTrimmerControl.SetPlayhead(0);
     }
