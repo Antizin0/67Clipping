@@ -489,6 +489,51 @@ public sealed class ReplayEngine : IDisposable
         return null;
     }
 
+    public async Task<string?> GenerateFilmstripAsync(string videoPath, string localId, double durationSeconds, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(FfmpegPath) && !RefreshFfmpegPath())
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(FfmpegPath) || !File.Exists(videoPath))
+        {
+            return null;
+        }
+
+        string thumbsDir = Path.Combine(ConfigStore.AppDataDir, "thumbs");
+        Directory.CreateDirectory(thumbsDir);
+        string stripPath = Path.Combine(thumbsDir, $"{localId}_strip.jpg");
+        if (File.Exists(stripPath) && new FileInfo(stripPath).Length > 0)
+        {
+            return stripPath;
+        }
+
+        double safeDur = Math.Max(0.5, durationSeconds);
+        string rate = (10.0 / safeDur).ToString("F4", CultureInfo.InvariantCulture);
+        string args = $"-hide_banner -loglevel error -y -i \"{videoPath}\" -vf \"fps={rate},scale=160:90:force_original_aspect_ratio=increase,crop=160:90,tile=10x1\" -frames:v 1 -q:v 5 \"{stripPath}\"";
+
+        try
+        {
+            var psi = new ProcessStartInfo(FfmpegPath, args)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+            };
+            using var proc = Process.Start(psi);
+            if (proc != null)
+            {
+                await proc.WaitForExitAsync(ct);
+                if (File.Exists(stripPath) && new FileInfo(stripPath).Length > 0)
+                {
+                    return stripPath;
+                }
+            }
+        }
+        catch { }
+
+        return null;
+    }
+
     public async Task TrimClipAsync(LocalClip clip, double startSeconds, double endSeconds)
     {
         if (string.IsNullOrWhiteSpace(FfmpegPath) && !RefreshFfmpegPath())
@@ -555,6 +600,11 @@ public sealed class ReplayEngine : IDisposable
         if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath))
         {
             try { File.Delete(clip.ThumbnailPath); } catch { }
+        }
+        string stripPath = Path.Combine(ConfigStore.AppDataDir, "thumbs", $"{clip.LocalId}_strip.jpg");
+        if (File.Exists(stripPath))
+        {
+            try { File.Delete(stripPath); } catch { }
         }
         clip.ThumbnailPath = await GenerateThumbnailAsync(clip.FilePath, clip.LocalId);
         clip.RemoteClipId = null;
