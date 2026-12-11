@@ -80,6 +80,18 @@ export default {
       return handleDeleteClip(request, env, clipMatch[1]);
     }
 
+    if (url.pathname === "/app/latest.json" && request.method === "GET") {
+      return handleReleaseAsset(env, "releases/latest.json", "application/json; charset=utf-8", null, "no-cache");
+    }
+
+    if ((url.pathname === "/download" || url.pathname === "/app/AntizinClips-Setup.exe") && (request.method === "GET" || request.method === "HEAD")) {
+      return handleReleaseAsset(env, "releases/AntizinClips-Setup.exe", "application/vnd.microsoft.portable-executable", "AntizinClips-Setup.exe", "public, max-age=300", request.method === "HEAD");
+    }
+
+    if (url.pathname === "/app/AntizinClips.exe" && (request.method === "GET" || request.method === "HEAD")) {
+      return handleReleaseAsset(env, "releases/AntizinClips.exe", "application/vnd.microsoft.portable-executable", "AntizinClips.exe", "public, max-age=300", request.method === "HEAD");
+    }
+
     if (url.pathname === "/" && request.method === "GET") {
       return new Response(INDEX_HTML, {
         headers: {
@@ -789,6 +801,29 @@ async function handleDeleteClip(request, env, clipId) {
   return json({ ok: true }, 200);
 }
 
+async function handleReleaseAsset(env, key, contentType, downloadName, cacheControl, headOnly = false) {
+  if (!env.CLIPS_BUCKET) {
+    return new Response("Release storage not configured.", { status: 503 });
+  }
+
+  const obj = headOnly ? await env.CLIPS_BUCKET.head(key) : await env.CLIPS_BUCKET.get(key);
+  if (!obj) {
+    return new Response("Release asset not found.", { status: 404 });
+  }
+
+  const headers = new Headers();
+  headers.set("content-type", contentType);
+  headers.set("cache-control", cacheControl);
+  if (typeof obj.size === "number") {
+    headers.set("content-length", String(obj.size));
+  }
+  if (downloadName) {
+    headers.set("content-disposition", `attachment; filename="${downloadName}"`);
+  }
+
+  return new Response(headOnly ? null : obj.body, { status: 200, headers });
+}
+
 function isS3Configured(env) {
   return Boolean(
     env.S3_ENDPOINT &&
@@ -1430,6 +1465,17 @@ const INDEX_HTML = `<!doctype html>
       link.href = "/auth/login";
       link.textContent = "Sign in with Discord";
       app.appendChild(link);
+
+      const dlWrap = document.createElement("div");
+      dlWrap.style.marginTop = "14px";
+      const dl = document.createElement("a");
+      dl.href = "/download";
+      dl.textContent = "Download Windows App";
+      dl.style.color = "#8b8b95";
+      dl.style.fontSize = "13px";
+      dl.style.textDecoration = "none";
+      dlWrap.appendChild(dl);
+      app.appendChild(dlWrap);
     }
 
     function formatBytes(bytes) {
@@ -1539,7 +1585,7 @@ const INDEX_HTML = `<!doctype html>
 
       const clipsHead = document.createElement("div");
       clipsHead.className = "clips-head";
-      clipsHead.innerHTML = '<div style="font-size:15px;font-weight:600;color:#f4f4f6;">Clips</div>';
+      clipsHead.innerHTML = '<div style="font-size:15px;font-weight:600;color:#f4f4f6;">Clips</div><a href="/download" class="btn clip-btn" style="color:#d4d4dc;">Download Windows App</a>';
       main.appendChild(clipsHead);
 
       const clipsContainer = document.createElement("div");

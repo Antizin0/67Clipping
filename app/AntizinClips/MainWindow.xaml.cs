@@ -65,6 +65,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private CancellationTokenSource? _filmstripCts;
     private UserProfile? _currentUser;
     private LocalClip? _activePlayerClip;
+    private UpdateManifest? _pendingUpdate;
+    private bool _updatingApp;
     private bool _capturingHotkey;
     private bool _initializingUi = true;
     private bool _isExplicitExit;
@@ -222,6 +224,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _initializingUi = true;
         LookbackTextBox.Text = _config.LookbackSeconds.ToString();
         ClipsFolderText.Text = _config.OutputDirectory;
+        AppVersionText.Text = $"Version {UpdateChecker.CurrentVersionString}";
         UpdateHotkeyUi();
         AudioCheckBox.IsChecked = _config.CaptureAudio;
 
@@ -331,6 +334,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         await RefreshAccountAsync();
         await SyncRemoteClipsAsync();
         _ = BackfillThumbnailsAsync();
+        _ = CheckForUpdatesAsync(silent: true);
 
         if (!_replayEngine.RefreshFfmpegPath())
         {
@@ -342,6 +346,73 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         if (_config.AutoStartBuffer)
         {
             await StartBufferSafeAsync();
+        }
+    }
+
+    private async void CheckUpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        await CheckForUpdatesAsync(silent: false);
+    }
+
+    private async Task CheckForUpdatesAsync(bool silent)
+    {
+        CheckUpdateButton.IsEnabled = false;
+        if (!silent) UpdateStatusText.Text = "Checking for updates...";
+
+        try
+        {
+            var manifest = await UpdateChecker.CheckForUpdateAsync(_config.SiteBaseUrl);
+            if (manifest != null)
+            {
+                _pendingUpdate = manifest;
+                UpdateButton.Content = $"Update v{manifest.Version}";
+                UpdateButton.Visibility = Visibility.Visible;
+                UpdateStatusText.Text = $"Version {manifest.Version} available — click Update in the top bar.";
+            }
+            else if (!silent)
+            {
+                UpdateStatusText.Text = "You are on the latest version.";
+            }
+        }
+        catch (Exception ex)
+        {
+            if (!silent) UpdateStatusText.Text = $"Update check failed: {ex.Message}";
+        }
+        finally
+        {
+            CheckUpdateButton.IsEnabled = true;
+        }
+    }
+
+    private async void UpdateButton_Click(object sender, RoutedEventArgs e)
+    {
+        if (_updatingApp) return;
+        if (_pendingUpdate == null)
+        {
+            await CheckForUpdatesAsync(silent: false);
+            if (_pendingUpdate == null) return;
+        }
+
+        _updatingApp = true;
+        UpdateButton.IsEnabled = false;
+        try
+        {
+            await UpdateChecker.DownloadAndInstallAsync(
+                _pendingUpdate,
+                msg => Dispatcher.Invoke(() =>
+                {
+                    StatusText.Text = msg;
+                    UpdateStatusText.Text = msg;
+                }),
+                () => Dispatcher.Invoke(ExitApplication)
+            );
+        }
+        catch (Exception ex)
+        {
+            StatusText.Text = $"Update error: {ex.Message}";
+            UpdateStatusText.Text = $"Update error: {ex.Message}";
+            _updatingApp = false;
+            UpdateButton.IsEnabled = true;
         }
     }
 

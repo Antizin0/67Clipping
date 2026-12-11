@@ -1,0 +1,77 @@
+name: Release AntizinClips
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version number (e.g. 1.0.1)'
+        required: true
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Determine version
+        id: ver
+        shell: pwsh
+        run: |
+          if ("${{ github.event_name }}" -eq "workflow_dispatch") {
+            $v = "${{ github.event.inputs.version }}".TrimStart('v')
+          } else {
+            $v = "${{ github.ref_name }}".TrimStart('v')
+          }
+          echo "version=$v" >> $env:GITHUB_OUTPUT
+          echo "tag=v$v" >> $env:GITHUB_OUTPUT
+
+      - name: Setup .NET 8
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x"
+
+      - name: Publish AntizinClips.exe
+        shell: pwsh
+        run: |
+          dotnet publish app/AntizinClips/AntizinClips.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -p:IncludeSourceRevisionInInformationalVersion=false -o publish
+
+      - name: Stage FFmpeg binaries for installer
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path installer/staging | Out-Null
+          curl.exe -L -s -o ffmpeg.zip "https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip"
+          Expand-Archive -Path ffmpeg.zip -DestinationPath ffmpeg_tmp -Force
+          $binDir = Get-ChildItem -Path ffmpeg_tmp -Filter "ffmpeg.exe" -Recurse | Select-Object -First 1 -ExpandProperty DirectoryName
+          Copy-Item "$binDir\ffmpeg.exe" installer/staging/ffmpeg.exe
+          Copy-Item "$binDir\ffprobe.exe" installer/staging/ffprobe.exe
+
+      - name: Build Inno Setup installer
+        shell: pwsh
+        run: |
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=${{ steps.ver.outputs.version }}" installer/AntizinClips.iss
+
+      - name: Generate latest.json
+        shell: pwsh
+        run: |
+          $manifest = @{
+            version = "${{ steps.ver.outputs.version }}"
+            installer_url = "https://antizin.xyz/app/AntizinClips-Setup.exe"
+            exe_url = "https://antizin.xyz/app/AntizinClips.exe"
+            notes = "Antizin Clips v${{ steps.ver.outputs.version }}"
+          } | ConvertTo-Json
+          [IO.File]::WriteAllText("latest.json", $manifest)
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.ver.outputs.tag }}
+          name: Antizin Clips ${{ steps.ver.outputs.tag }}
+          files: |
+            installer/Output/AntizinClips-Setup.exe
+            publish/AntizinClips.exe
+            latest.json
