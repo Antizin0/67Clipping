@@ -431,18 +431,62 @@ public sealed class ReplayEngine : IDisposable
 
         var fi = new FileInfo(outputPath);
         var (w, h, dur) = await ProbeClipAsync(outputPath);
+        string localId = Guid.NewGuid().ToString("N");
+        string? thumbPath = await GenerateThumbnailAsync(outputPath, localId);
 
         return new LocalClip
         {
-            LocalId = Guid.NewGuid().ToString("N"),
+            LocalId = localId,
             Title = $"Clip {DateTime.Now:MMM d HH:mm}",
             FilePath = outputPath,
+            ThumbnailPath = thumbPath,
             SizeBytes = fi.Length,
             DurationSeconds = dur > 0 ? dur : chosen.Count * 2.0,
             Width = w,
             Height = h,
             CreatedAtUtc = DateTime.UtcNow,
         };
+    }
+
+    public async Task<string?> GenerateThumbnailAsync(string videoPath, string localId)
+    {
+        if (string.IsNullOrWhiteSpace(FfmpegPath) && !RefreshFfmpegPath())
+        {
+            return null;
+        }
+        if (string.IsNullOrWhiteSpace(FfmpegPath) || !File.Exists(videoPath))
+        {
+            return null;
+        }
+
+        string thumbsDir = Path.Combine(ConfigStore.AppDataDir, "thumbs");
+        Directory.CreateDirectory(thumbsDir);
+        string thumbPath = Path.Combine(thumbsDir, $"{localId}.jpg");
+
+        foreach (string seek in new[] { "1", "0" })
+        {
+            try
+            {
+                string args = $"-hide_banner -loglevel error -y -ss {seek} -i \"{videoPath}\" -frames:v 1 -vf \"scale=480:-2\" -q:v 4 \"{thumbPath}\"";
+                var psi = new ProcessStartInfo(FfmpegPath, args)
+                {
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                };
+                using var proc = Process.Start(psi);
+                if (proc != null)
+                {
+                    await proc.WaitForExitAsync();
+                    if (File.Exists(thumbPath) && new FileInfo(thumbPath).Length > 0)
+                    {
+                        return thumbPath;
+                    }
+                }
+            }
+            catch { }
+        }
+
+        return null;
     }
 
     private async Task<(int width, int height, double duration)> ProbeClipAsync(string path)

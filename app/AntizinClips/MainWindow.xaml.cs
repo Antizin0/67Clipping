@@ -3,37 +3,95 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
 using AntizinClips.Models;
 using AntizinClips.Services;
 using Forms = System.Windows.Forms;
 
 namespace AntizinClips;
 
-public partial class MainWindow : Window
+public sealed class ThumbnailImageConverter : IValueConverter
+{
+    public object? Convert(object? value, Type targetType, object? parameter, CultureInfo culture)
+    {
+        if (value is not string path || string.IsNullOrWhiteSpace(path) || !File.Exists(path))
+        {
+            return null;
+        }
+
+        try
+        {
+            var bmp = new BitmapImage();
+            bmp.BeginInit();
+            bmp.CacheOption = BitmapCacheOption.OnLoad;
+            bmp.DecodePixelWidth = 480;
+            bmp.UriSource = new Uri(path, UriKind.Absolute);
+            bmp.EndInit();
+            bmp.Freeze();
+            return bmp;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture)
+        => throw new NotSupportedException();
+}
+
+public partial class MainWindow : Window, INotifyPropertyChanged
 {
     private readonly AppConfig _config;
     private readonly ObservableCollection<LocalClip> _clips = new();
     private readonly ReplayEngine _replayEngine = new();
     private readonly ApiClient _api = new();
     private readonly HotkeyManager _hotkeyManager = new();
+    private readonly DispatcherTimer _playerTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
     private Forms.NotifyIcon? _trayIcon;
     private UserProfile? _currentUser;
+    private LocalClip? _activePlayerClip;
     private bool _capturingHotkey;
     private bool _initializingUi = true;
     private bool _isExplicitExit;
     private bool _savingClip;
+    private bool _playerPlaying;
+    private bool _seeking;
+    private double _cardWidth = 285;
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+
+    public double CardWidth
+    {
+        get => _cardWidth;
+        private set
+        {
+            if (Math.Abs(_cardWidth - value) > 0.5)
+            {
+                _cardWidth = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CardWidth)));
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(CardThumbHeight)));
+            }
+        }
+    }
+
+    public double CardThumbHeight => Math.Round(_cardWidth * 9.0 / 16.0);
 
     public MainWindow()
     {
         InitializeComponent();
+        DataContext = this;
 
         _config = ConfigStore.LoadConfig();
         foreach (var clip in ConfigStore.LoadClips())
@@ -48,6 +106,7 @@ public partial class MainWindow : Window
             UpdateBufferIndicator();
         });
         _hotkeyManager.HotkeyPressed += () => _ = SaveClipAsync(fromHotkey: true);
+        _playerTimer.Tick += PlayerTimer_Tick;
 
         ApplyConfigToUi();
         UpdateClipEmptyState();
@@ -55,6 +114,15 @@ public partial class MainWindow : Window
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+    }
+
+    private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        double available = Math.Max(280, ActualWidth - 56);
+        int cols = Math.Max(1, (int)Math.Floor((available + 14) / 285.0));
+        if (cols < 3 && available >= 760) cols = 3;
+        double w = Math.Floor((available - (cols * 14)) / cols);
+        CardWidth = Math.Max(220, w);
     }
 
     private void ApplyConfigToUi()
@@ -163,6 +231,7 @@ public partial class MainWindow : Window
         }
 
         await RefreshAccountAsync();
+        _ = BackfillThumbnailsAsync();
 
         if (!_replayEngine.RefreshFfmpegPath())
         {
@@ -174,6 +243,30 @@ public partial class MainWindow : Window
         if (_config.AutoStartBuffer)
         {
             await StartBufferSafeAsync();
+        }
+    }
+
+    private async Task BackfillThumbnailsAsync()
+    {
+        bool changed = false;
+        foreach (var clip in _clips)
+        {
+            if ((string.IsNullOrWhiteSpace(clip.ThumbnailPath) || !File.Exists(clip.ThumbnailPath)) &&
+                File.Exists(clip.FilePath))
+            {
+                string? thumb = await _replayEngine.GenerateThumbnailAsync(clip.FilePath, clip.LocalId);
+                if (!string.IsNullOrWhiteSpace(thumb))
+                {
+                    clip.ThumbnailPath = thumb;
+                    changed = true;
+                }
+            }
+        }
+
+        if (changed)
+        {
+            ConfigStore.SaveClips(_clips);
+            RefreshClipListBindings();
         }
     }
 
@@ -193,6 +286,7 @@ public partial class MainWindow : Window
     private async void ExitApplication()
     {
         _isExplicitExit = true;
+        ClosePlayerOverlay();
         _hotkeyManager.Dispose();
         if (_trayIcon != null)
         {
@@ -384,6 +478,13 @@ public partial class MainWindow : Window
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
+        if (PlayerOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
+        {
+            ClosePlayerOverlay();
+            e.Handled = true;
+            return;
+        }
+
         if (!_capturingHotkey) return;
 
         e.Handled = true;
@@ -489,12 +590,109 @@ public partial class MainWindow : Window
         ConfigStore.SaveClips(_clips);
     }
 
-    private void PlayClip_Click(object sender, RoutedEventArgs e)
+    private void Thumbnail_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is System.Windows.Controls.Button { Tag: LocalClip clip } && File.Exists(clip.FilePath))
+        if (sender is FrameworkElement { Tag: LocalClip clip } && File.Exists(clip.FilePath))
         {
-            Process.Start(new ProcessStartInfo(clip.FilePath) { UseShellExecute = true });
+            OpenPlayerOverlay(clip);
         }
+    }
+
+    private void OpenPlayerOverlay(LocalClip clip)
+    {
+        _activePlayerClip = clip;
+        PlayerTitleText.Text = clip.Title;
+        PlayerSeekSlider.Value = 0;
+        PlayerTimeText.Text = $"0:00 / {clip.DurationBadge}";
+        PlayerOverlay.Visibility = Visibility.Visible;
+
+        PlayerMedia.Source = new Uri(clip.FilePath, UriKind.Absolute);
+        PlayerMedia.Play();
+        _playerPlaying = true;
+        PlayerPlayPauseButton.Content = "Pause";
+        _playerTimer.Start();
+    }
+
+    private void ClosePlayerOverlay()
+    {
+        _playerTimer.Stop();
+        _playerPlaying = false;
+        try
+        {
+            PlayerMedia.Stop();
+            PlayerMedia.Close();
+            PlayerMedia.Source = null;
+        }
+        catch { }
+        _activePlayerClip = null;
+        PlayerOverlay.Visibility = Visibility.Collapsed;
+    }
+
+    private void ClosePlayer_Click(object sender, RoutedEventArgs e) => ClosePlayerOverlay();
+
+    private void PlayerOverlay_BackdropClick(object sender, MouseButtonEventArgs e) => ClosePlayerOverlay();
+
+    private void PlayerCard_StopPropagation(object sender, MouseButtonEventArgs e) => e.Handled = true;
+
+    private void PlayerMedia_MediaOpened(object sender, RoutedEventArgs e)
+    {
+        if (PlayerMedia.NaturalDuration.HasTimeSpan)
+        {
+            PlayerSeekSlider.Maximum = PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds;
+        }
+    }
+
+    private void PlayerMedia_MediaEnded(object sender, RoutedEventArgs e)
+    {
+        PlayerMedia.Position = TimeSpan.Zero;
+        PlayerMedia.Play();
+    }
+
+    private void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
+    {
+        if (_playerPlaying)
+        {
+            PlayerMedia.Pause();
+            _playerPlaying = false;
+            PlayerPlayPauseButton.Content = "Play";
+        }
+        else
+        {
+            PlayerMedia.Play();
+            _playerPlaying = true;
+            PlayerPlayPauseButton.Content = "Pause";
+        }
+    }
+
+    private void PlayerSeekSlider_DragStart(object sender, MouseButtonEventArgs e) => _seeking = true;
+
+    private void PlayerSeekSlider_DragEnd(object sender, MouseButtonEventArgs e)
+    {
+        _seeking = false;
+        PlayerMedia.Position = TimeSpan.FromSeconds(PlayerSeekSlider.Value);
+    }
+
+    private void PlayerTimer_Tick(object? sender, EventArgs e)
+    {
+        if (_seeking || !PlayerMedia.NaturalDuration.HasTimeSpan) return;
+        var pos = PlayerMedia.Position;
+        var total = PlayerMedia.NaturalDuration.TimeSpan;
+        PlayerSeekSlider.Value = pos.TotalSeconds;
+        PlayerTimeText.Text = $"{(int)pos.TotalMinutes}:{pos.Seconds:D2} / {(int)total.TotalMinutes}:{total.Seconds:D2}";
+    }
+
+    private void PlayerOpenExternal_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activePlayerClip != null && File.Exists(_activePlayerClip.FilePath))
+        {
+            Process.Start(new ProcessStartInfo(_activePlayerClip.FilePath) { UseShellExecute = true });
+        }
+    }
+
+    private async void PlayerShare_Click(object sender, RoutedEventArgs e)
+    {
+        if (_activePlayerClip == null || sender is not System.Windows.Controls.Button btn) return;
+        await ShareClipInternalAsync(_activePlayerClip, btn);
     }
 
     private async void UploadClip_Click(object sender, RoutedEventArgs e)
@@ -530,6 +728,11 @@ public partial class MainWindow : Window
     private async void ShareClip_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not System.Windows.Controls.Button { Tag: LocalClip clip } btn) return;
+        await ShareClipInternalAsync(clip, btn);
+    }
+
+    private async Task ShareClipInternalAsync(LocalClip clip, System.Windows.Controls.Button btn)
+    {
         if (!await EnsureSignedInAsync()) return;
 
         btn.IsEnabled = false;
@@ -574,11 +777,20 @@ public partial class MainWindow : Window
     {
         if (sender is not System.Windows.Controls.Button { Tag: LocalClip clip }) return;
 
+        if (_activePlayerClip == clip)
+        {
+            ClosePlayerOverlay();
+        }
+
         try
         {
             if (File.Exists(clip.FilePath))
             {
                 File.Delete(clip.FilePath);
+            }
+            if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath))
+            {
+                File.Delete(clip.ThumbnailPath);
             }
         }
         catch { }

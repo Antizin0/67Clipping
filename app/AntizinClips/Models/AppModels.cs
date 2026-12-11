@@ -47,6 +47,7 @@ public sealed class LocalClip
     public string LocalId { get; set; } = Guid.NewGuid().ToString("N");
     public string Title { get; set; } = "Clip";
     public string FilePath { get; set; } = "";
+    public string? ThumbnailPath { get; set; }
     public long SizeBytes { get; set; }
     public double DurationSeconds { get; set; }
     public int Width { get; set; }
@@ -64,13 +65,28 @@ public sealed class LocalClip
 
     [JsonIgnore]
     public string StatusBadgeBackground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
-        ? "#2A3166"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#3B311B" : "#222229");
+        ? "#CC3C48A8"
+        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#CC7C5A14" : "#CC18181E");
 
     [JsonIgnore]
     public string StatusBadgeForeground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
-        ? "#9AA6FF"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#FBBF24" : "#A1A1AA");
+        ? "#E4E8FF"
+        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#FDE68A" : "#D4D4DC");
+
+    [JsonIgnore]
+    public string DurationBadge
+    {
+        get
+        {
+            int total = Math.Max(0, (int)Math.Round(DurationSeconds));
+            int mins = total / 60;
+            int secs = total % 60;
+            return $"{mins}:{secs:D2}";
+        }
+    }
+
+    [JsonIgnore]
+    public string ShareButtonLabel => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl) ? "Copy Link" : "Share";
 
     [JsonIgnore]
     public string SizeLabel => SizeBytes < 1024 * 1024
@@ -78,7 +94,7 @@ public sealed class LocalClip
         : $"{SizeBytes / (1024.0 * 1024.0):F1} MB";
 
     [JsonIgnore]
-    public string MetaLabel => $"{SizeLabel} · {DurationSeconds:F0}s · {CreatedAtUtc.ToLocalTime():g}";
+    public string MetaLabel => $"{SizeLabel} · {CreatedAtUtc.ToLocalTime():MMM d, h:mm tt}";
 }
 
 public sealed class MeResponse
