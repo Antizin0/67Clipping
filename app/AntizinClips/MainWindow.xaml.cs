@@ -60,12 +60,15 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private readonly DispatcherTimer _playerTimer = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
     private Forms.NotifyIcon? _trayIcon;
+    private EventWaitHandle? _restoreEvent;
+    private RegisteredWaitHandle? _restoreWait;
     private UserProfile? _currentUser;
     private LocalClip? _activePlayerClip;
     private bool _capturingHotkey;
     private bool _initializingUi = true;
     private bool _isExplicitExit;
     private bool _savingClip;
+    private bool _trimmingClip;
     private bool _playerPlaying;
     private bool _seeking;
     private double _cardWidth = 285;
@@ -111,9 +114,26 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ApplyConfigToUi();
         UpdateClipEmptyState();
         SetupTrayIcon();
+        StartRestoreListener();
 
         Loaded += MainWindow_Loaded;
         Closing += MainWindow_Closing;
+    }
+
+    private void StartRestoreListener()
+    {
+        try
+        {
+            _restoreEvent = new EventWaitHandle(false, EventResetMode.AutoReset, App.RestoreEventName);
+            _restoreWait = ThreadPool.RegisterWaitForSingleObject(
+                _restoreEvent,
+                (_, _) => Dispatcher.BeginInvoke(RestoreFromTray),
+                null,
+                -1,
+                false
+            );
+        }
+        catch { }
     }
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -288,6 +308,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _isExplicitExit = true;
         ClosePlayerOverlay();
         _hotkeyManager.Dispose();
+        try { _restoreWait?.Unregister(null); } catch { }
+        try { _restoreEvent?.Dispose(); } catch { }
         if (_trayIcon != null)
         {
             _trayIcon.Visible = false;
@@ -604,6 +626,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PlayerTitleText.Text = clip.Title;
         PlayerSeekSlider.Value = 0;
         PlayerTimeText.Text = $"0:00 / {clip.DurationBadge}";
+        TrimStartBox.Text = "0.0";
+        TrimEndBox.Text = Math.Max(0.2, clip.DurationSeconds).ToString("F1", CultureInfo.InvariantCulture);
+        TrimStatusText.Text = "";
         PlayerOverlay.Visibility = Visibility.Visible;
 
         PlayerMedia.Source = new Uri(clip.FilePath, UriKind.Absolute);
@@ -638,7 +663,12 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (PlayerMedia.NaturalDuration.HasTimeSpan)
         {
-            PlayerSeekSlider.Maximum = PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds;
+            double total = PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds;
+            PlayerSeekSlider.Maximum = total;
+            if (!double.TryParse(TrimEndBox.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double curEnd) || curEnd <= 0 || curEnd > total)
+            {
+                TrimEndBox.Text = total.ToString("F1", CultureInfo.InvariantCulture);
+            }
         }
     }
 
@@ -693,6 +723,79 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (_activePlayerClip == null || sender is not System.Windows.Controls.Button btn) return;
         await ShareClipInternalAsync(_activePlayerClip, btn);
+    }
+
+    private void SetTrimStart_Click(object sender, RoutedEventArgs e)
+    {
+        double sec = PlayerMedia.Position.TotalSeconds;
+        TrimStartBox.Text = sec.ToString("F1", CultureInfo.InvariantCulture);
+    }
+
+    private void SetTrimEnd_Click(object sender, RoutedEventArgs e)
+    {
+        double sec = PlayerMedia.Position.TotalSeconds;
+        TrimEndBox.Text = sec.ToString("F1", CultureInfo.InvariantCulture);
+    }
+
+    private async void TrimApply_Click(object sender, RoutedEventArgs e)
+    {
+        if (_trimmingClip || _activePlayerClip == null) return;
+
+        if (!double.TryParse(TrimStartBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double startSec) ||
+            !double.TryParse(TrimEndBox.Text.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out double endSec))
+        {
+            TrimStatusText.Text = "Enter valid start/end seconds.";
+            return;
+        }
+
+        double maxDur = PlayerMedia.NaturalDuration.HasTimeSpan
+            ? PlayerMedia.NaturalDuration.TimeSpan.TotalSeconds
+            : _activePlayerClip.DurationSeconds;
+
+        startSec = Math.Max(0, startSec);
+        if (maxDur > 0) endSec = Math.Min(maxDur, endSec);
+
+        if (endSec - startSec < 0.2)
+        {
+            TrimStatusText.Text = "End must be at least 0.2s after Start.";
+            return;
+        }
+
+        var clip = _activePlayerClip;
+        _trimmingClip = true;
+        TrimApplyButton.IsEnabled = false;
+        TrimStatusText.Text = "Trimming...";
+
+        try
+        {
+            _playerTimer.Stop();
+            _playerPlaying = false;
+            PlayerMedia.Stop();
+            PlayerMedia.Close();
+            PlayerMedia.Source = null;
+
+            await _replayEngine.TrimClipAsync(clip, startSec, endSec);
+            ConfigStore.SaveClips(_clips);
+            RefreshClipListBindings();
+
+            StatusText.Text = $"Trimmed '{clip.Title}' ({clip.DurationBadge}, {clip.SizeLabel})";
+            OpenPlayerOverlay(clip);
+            TrimStatusText.Text = "Trimmed!";
+        }
+        catch (Exception ex)
+        {
+            TrimStatusText.Text = ex.Message;
+            if (File.Exists(clip.FilePath))
+            {
+                OpenPlayerOverlay(clip);
+                TrimStatusText.Text = ex.Message;
+            }
+        }
+        finally
+        {
+            _trimmingClip = false;
+            TrimApplyButton.IsEnabled = true;
+        }
     }
 
     private async void UploadClip_Click(object sender, RoutedEventArgs e)

@@ -501,6 +501,46 @@
                                         Click="PlayerOpenExternal_Click" />
                             </StackPanel>
                         </Grid>
+
+                        <!-- Barebones Trim Bar -->
+                        <Border BorderBrush="#23232C" BorderThickness="0,1,0,0" Margin="0,12,0,0" Padding="0,12,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" />
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="Start (s)" Foreground="#8E8E98" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox x:Name="TrimStartBox" Width="62" Text="0.0" TextAlignment="Center" Margin="0,0,6,0" />
+                                    <Button Content="Set" Padding="8,5" FontSize="12" Margin="0,0,14,0" Click="SetTrimStart_Click" />
+
+                                    <TextBlock Text="End (s)" Foreground="#8E8E98" FontSize="12" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                    <TextBox x:Name="TrimEndBox" Width="62" Text="0.0" TextAlignment="Center" Margin="0,0,6,0" />
+                                    <Button Content="Set" Padding="8,5" FontSize="12" Click="SetTrimEnd_Click" />
+                                </StackPanel>
+
+                                <TextBlock x:Name="TrimStatusText"
+                                           Grid.Column="1"
+                                           Text=""
+                                           Foreground="#9A9AA6"
+                                           FontSize="12"
+                                           VerticalAlignment="Center"
+                                           HorizontalAlignment="Right"
+                                           Margin="12,0,12,0"
+                                           TextTrimming="CharacterEllipsis" />
+
+                                <Button x:Name="TrimApplyButton"
+                                        Grid.Column="2"
+                                        Content="Trim Clip"
+                                        Background="#1E4627"
+                                        BorderBrush="#2E6B3C"
+                                        Padding="12,5"
+                                        FontSize="12"
+                                        Click="TrimApply_Click" />
+                            </Grid>
+                        </Border>
                     </StackPanel>
                 </Border>
             </Grid>

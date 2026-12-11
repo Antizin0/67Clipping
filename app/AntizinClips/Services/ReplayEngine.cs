@@ -489,6 +489,79 @@ public sealed class ReplayEngine : IDisposable
         return null;
     }
 
+    public async Task TrimClipAsync(LocalClip clip, double startSeconds, double endSeconds)
+    {
+        if (string.IsNullOrWhiteSpace(FfmpegPath) && !RefreshFfmpegPath())
+        {
+            throw new FileNotFoundException("ffmpeg.exe was not found.");
+        }
+        if (string.IsNullOrWhiteSpace(FfmpegPath) || !File.Exists(clip.FilePath))
+        {
+            throw new FileNotFoundException("Clip file was not found.", clip.FilePath);
+        }
+
+        double start = Math.Max(0, startSeconds);
+        double duration = endSeconds - start;
+        if (duration < 0.2)
+        {
+            throw new InvalidOperationException("Trimmed clip must be at least 0.2 seconds long.");
+        }
+
+        string dir = Path.GetDirectoryName(clip.FilePath) ?? ConfigStore.AppDataDir;
+        string tempOut = Path.Combine(dir, $".trim_{Guid.NewGuid():N}.mp4");
+
+        try
+        {
+            string startStr = start.ToString("F3", CultureInfo.InvariantCulture);
+            string durStr = duration.ToString("F3", CultureInfo.InvariantCulture);
+            string args =
+                $"-hide_banner -loglevel error -y " +
+                $"-ss {startStr} -t {durStr} -i \"{clip.FilePath}\" " +
+                $"-map 0:v:0 -map 0:a? " +
+                $"-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p " +
+                $"-c:a aac -b:a 160k -movflags +faststart \"{tempOut}\"";
+
+            var psi = new ProcessStartInfo(FfmpegPath, args)
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardError = true,
+            };
+
+            using var proc = Process.Start(psi) ?? throw new InvalidOperationException("Failed to start ffmpeg trim.");
+            string err = await proc.StandardError.ReadToEndAsync();
+            await proc.WaitForExitAsync();
+
+            if (proc.ExitCode != 0 || !File.Exists(tempOut) || new FileInfo(tempOut).Length == 0)
+            {
+                throw new InvalidOperationException(string.IsNullOrWhiteSpace(err) ? "Failed to trim clip." : err.Trim());
+            }
+
+            File.Move(tempOut, clip.FilePath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tempOut)) File.Delete(tempOut); } catch { }
+            throw;
+        }
+
+        var fi = new FileInfo(clip.FilePath);
+        var (w, h, dur) = await ProbeClipAsync(clip.FilePath);
+        clip.SizeBytes = fi.Length;
+        clip.DurationSeconds = dur > 0 ? dur : duration;
+        if (w > 0) clip.Width = w;
+        if (h > 0) clip.Height = h;
+
+        if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath))
+        {
+            try { File.Delete(clip.ThumbnailPath); } catch { }
+        }
+        clip.ThumbnailPath = await GenerateThumbnailAsync(clip.FilePath, clip.LocalId);
+        clip.RemoteClipId = null;
+        clip.IsPublic = false;
+        clip.ShareUrl = null;
+    }
+
     private async Task<(int width, int height, double duration)> ProbeClipAsync(string path)
     {
         if (string.IsNullOrWhiteSpace(FfprobePath) || !File.Exists(FfprobePath))
