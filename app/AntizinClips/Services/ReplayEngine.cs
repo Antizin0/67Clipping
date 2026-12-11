@@ -489,7 +489,7 @@ public sealed class ReplayEngine : IDisposable
         return null;
     }
 
-    public async Task<string?> GenerateFilmstripAsync(string videoPath, string localId, double durationSeconds, CancellationToken ct = default)
+    public async Task<string?> GenerateFilmstripAsync(string videoPath, string localId, double durationSeconds, bool forceRegenerate = false, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(FfmpegPath) && !RefreshFfmpegPath())
         {
@@ -503,7 +503,7 @@ public sealed class ReplayEngine : IDisposable
         string thumbsDir = Path.Combine(ConfigStore.AppDataDir, "thumbs");
         Directory.CreateDirectory(thumbsDir);
         string stripPath = Path.Combine(thumbsDir, $"{localId}_strip.jpg");
-        if (File.Exists(stripPath) && new FileInfo(stripPath).Length > 0)
+        if (!forceRegenerate && File.Exists(stripPath) && new FileInfo(stripPath).Length > 0)
         {
             return stripPath;
         }
@@ -561,7 +561,7 @@ public sealed class ReplayEngine : IDisposable
             string durStr = duration.ToString("F3", CultureInfo.InvariantCulture);
             string args =
                 $"-hide_banner -loglevel error -y " +
-                $"-ss {startStr} -t {durStr} -i \"{clip.FilePath}\" " +
+                $"-i \"{clip.FilePath}\" -ss {startStr} -t {durStr} " +
                 $"-map 0:v:0 -map 0:a? " +
                 $"-c:v libx264 -preset veryfast -crf 20 -pix_fmt yuv420p " +
                 $"-c:a aac -b:a 160k -movflags +faststart \"{tempOut}\"";
