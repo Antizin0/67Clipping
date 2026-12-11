@@ -295,6 +295,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
 
         await RefreshAccountAsync();
+        await SyncRemoteClipsAsync();
         _ = BackfillThumbnailsAsync();
 
         if (!_replayEngine.RefreshFfmpegPath())
@@ -403,6 +404,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             _config.AuthToken = token;
             ConfigStore.SaveConfig(_config);
             await RefreshAccountAsync();
+            await SyncRemoteClipsAsync();
             StatusText.Text = _replayEngine.IsRunning ? StatusText.Text : "Signed in with Discord";
         }
         catch (Exception ex)
@@ -423,6 +425,166 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         AccountText.Text = "Not signed in";
         LoginButton.Visibility = Visibility.Visible;
         LogoutButton.Visibility = Visibility.Collapsed;
+
+        for (int i = _clips.Count - 1; i >= 0; i--)
+        {
+            if (_clips[i].IsRemoteOnly)
+            {
+                _clips.RemoveAt(i);
+            }
+        }
+        UpdateClipEmptyState();
+        RefreshClipListBindings();
+    }
+
+    private async void SyncButton_Click(object sender, RoutedEventArgs e)
+    {
+        await SyncRemoteClipsAsync(manual: true);
+    }
+
+    private async Task SyncRemoteClipsAsync(bool manual = false)
+    {
+        if (string.IsNullOrWhiteSpace(_config.AuthToken) || _currentUser == null)
+        {
+            if (manual) StatusText.Text = "Sign in with Discord to sync website clips.";
+            return;
+        }
+
+        SyncButton.IsEnabled = false;
+        if (manual) StatusText.Text = "Syncing clips with antizin.xyz...";
+
+        try
+        {
+            var remoteClips = await _api.GetClipsAsync(_config.SiteBaseUrl, _config.AuthToken);
+            var remoteById = new System.Collections.Generic.Dictionary<string, RemoteClipDto>(StringComparer.Ordinal);
+            foreach (var r in remoteClips)
+            {
+                if (!string.IsNullOrWhiteSpace(r.Id))
+                {
+                    remoteById[r.Id] = r;
+                }
+            }
+
+            bool localChanged = false;
+
+            for (int i = _clips.Count - 1; i >= 0; i--)
+            {
+                var c = _clips[i];
+                if (string.IsNullOrWhiteSpace(c.RemoteClipId)) continue;
+
+                if (remoteById.TryGetValue(c.RemoteClipId, out var matched))
+                {
+                    bool nextPub = matched.IsPublic == 1;
+                    if (c.IsPublic != nextPub || !string.Equals(c.ShareUrl, matched.ShareUrl, StringComparison.Ordinal))
+                    {
+                        c.IsPublic = nextPub;
+                        c.ShareUrl = matched.ShareUrl;
+                        if (!c.IsRemoteOnly) localChanged = true;
+                    }
+                    remoteById.Remove(c.RemoteClipId);
+                }
+                else
+                {
+                    if (c.IsRemoteOnly)
+                    {
+                        _clips.RemoveAt(i);
+                    }
+                    else
+                    {
+                        c.RemoteClipId = null;
+                        c.IsPublic = false;
+                        c.ShareUrl = null;
+                        localChanged = true;
+                    }
+                }
+            }
+
+            foreach (var r in remoteById.Values)
+            {
+                DateTime createdUtc = DateTime.TryParse(
+                    r.CreatedAt,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal,
+                    out var dt)
+                    ? dt
+                    : DateTime.UtcNow;
+
+                string cachedVideo = Path.Combine(ConfigStore.CacheDir, $"{r.Id}.mp4");
+                string cloudThumb = Path.Combine(ConfigStore.ThumbsDir, $"cloud_{r.Id}.jpg");
+
+                _clips.Add(new LocalClip
+                {
+                    LocalId = $"cloud_{r.Id}",
+                    Title = string.IsNullOrWhiteSpace(r.Title) ? "Clip" : r.Title,
+                    FilePath = File.Exists(cachedVideo) ? cachedVideo : "",
+                    ThumbnailPath = File.Exists(cloudThumb) ? cloudThumb : null,
+                    SizeBytes = r.SizeBytes,
+                    DurationSeconds = r.DurationSeconds ?? 0,
+                    Width = r.Width ?? 0,
+                    Height = r.Height ?? 0,
+                    CreatedAtUtc = createdUtc,
+                    RemoteClipId = r.Id,
+                    IsPublic = r.IsPublic == 1,
+                    ShareUrl = r.ShareUrl,
+                    IsRemoteOnly = true,
+                });
+            }
+
+            var sorted = System.Linq.Enumerable.OrderByDescending(_clips, c => c.CreatedAtUtc).ToList();
+            _clips.Clear();
+            foreach (var item in sorted)
+            {
+                _clips.Add(item);
+            }
+
+            if (localChanged)
+            {
+                ConfigStore.SaveClips(_clips);
+            }
+
+            UpdateClipEmptyState();
+            RefreshClipListBindings();
+            if (manual) StatusText.Text = $"Synced {remoteClips.Count} cloud clip(s).";
+
+            _ = FetchMissingCloudThumbnailsAsync();
+        }
+        catch (Exception ex)
+        {
+            if (manual) StatusText.Text = $"Sync error: {ex.Message}";
+        }
+        finally
+        {
+            SyncButton.IsEnabled = true;
+        }
+    }
+
+    private async Task FetchMissingCloudThumbnailsAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_config.AuthToken)) return;
+        bool updated = false;
+
+        foreach (var clip in System.Linq.Enumerable.ToList(_clips))
+        {
+            if (!clip.IsRemoteOnly || string.IsNullOrWhiteSpace(clip.RemoteClipId)) continue;
+            if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath)) continue;
+
+            string dest = Path.Combine(ConfigStore.ThumbsDir, $"cloud_{clip.RemoteClipId}.jpg");
+            try
+            {
+                bool ok = await _api.DownloadThumbnailAsync(_config.SiteBaseUrl, _config.AuthToken, clip.RemoteClipId, dest);
+                if (ok && File.Exists(dest))
+                {
+                    clip.ThumbnailPath = dest;
+                    updated = true;
+                }
+            }
+            catch { }
+        }
+
+        if (updated)
+        {
+            RefreshClipListBindings();
+        }
     }
 
     private async void BufferToggleButton_Click(object sender, RoutedEventArgs e)
@@ -656,11 +818,38 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         ConfigStore.SaveClips(_clips);
     }
 
-    private void Thumbnail_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    private async void Thumbnail_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (sender is FrameworkElement { Tag: LocalClip clip } && File.Exists(clip.FilePath))
+        if (sender is not FrameworkElement { Tag: LocalClip clip }) return;
+
+        if (!string.IsNullOrWhiteSpace(clip.FilePath) && File.Exists(clip.FilePath))
         {
             OpenPlayerOverlay(clip);
+            return;
+        }
+
+        if (clip.IsRemoteOnly && !string.IsNullOrWhiteSpace(clip.RemoteClipId) && !string.IsNullOrWhiteSpace(_config.AuthToken))
+        {
+            string cachePath = Path.Combine(ConfigStore.CacheDir, $"{clip.RemoteClipId}.mp4");
+            try
+            {
+                StatusText.Text = $"Downloading '{clip.Title}' from cloud...";
+                await _api.DownloadClipVideoAsync(_config.SiteBaseUrl, _config.AuthToken, clip.RemoteClipId, cachePath);
+                clip.FilePath = cachePath;
+
+                if (string.IsNullOrWhiteSpace(clip.ThumbnailPath) || !File.Exists(clip.ThumbnailPath))
+                {
+                    clip.ThumbnailPath = await _replayEngine.GenerateThumbnailAsync(cachePath, clip.LocalId);
+                    RefreshClipListBindings();
+                }
+
+                StatusText.Text = $"Loaded '{clip.Title}'";
+                OpenPlayerOverlay(clip);
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = $"Download error: {ex.Message}";
+            }
         }
     }
 
@@ -843,6 +1032,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             PlayerMedia.Source = null;
 
             await _replayEngine.TrimClipAsync(clip, startSec, endSec);
+            clip.IsRemoteOnly = false;
             ConfigStore.SaveClips(_clips);
             RefreshClipListBindings();
 
@@ -944,9 +1134,34 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
-    private void DeleteClip_Click(object sender, RoutedEventArgs e)
+    private async void DeleteClip_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not System.Windows.Controls.Button { Tag: LocalClip clip }) return;
+        if (sender is not System.Windows.Controls.Button { Tag: LocalClip clip } btn) return;
+
+        if (clip.IsRemoteOnly && !string.IsNullOrWhiteSpace(clip.RemoteClipId))
+        {
+            var confirm = System.Windows.MessageBox.Show(
+                $"Delete '{clip.Title}' from your website account?",
+                "Delete Cloud Clip",
+                MessageBoxButton.YesNo,
+                MessageBoxImage.Warning);
+            if (confirm != MessageBoxResult.Yes) return;
+
+            btn.IsEnabled = false;
+            try
+            {
+                if (!string.IsNullOrWhiteSpace(_config.AuthToken))
+                {
+                    await _api.DeleteRemoteClipAsync(_config.SiteBaseUrl, _config.AuthToken, clip.RemoteClipId);
+                }
+            }
+            catch (Exception ex)
+            {
+                StatusText.Text = $"Cloud delete error: {ex.Message}";
+                btn.IsEnabled = true;
+                return;
+            }
+        }
 
         if (_activePlayerClip == clip)
         {
@@ -955,7 +1170,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
         try
         {
-            if (File.Exists(clip.FilePath))
+            if (!string.IsNullOrWhiteSpace(clip.FilePath) && File.Exists(clip.FilePath))
             {
                 File.Delete(clip.FilePath);
             }
@@ -974,7 +1189,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _clips.Remove(clip);
         ConfigStore.SaveClips(_clips);
         UpdateClipEmptyState();
-        StatusText.Text = $"Deleted local clip '{clip.Title}'.";
+        StatusText.Text = clip.IsRemoteOnly
+            ? $"Deleted cloud clip '{clip.Title}'."
+            : (!string.IsNullOrWhiteSpace(clip.RemoteClipId)
+                ? $"Deleted local copy of '{clip.Title}' (cloud copy kept)."
+                : $"Deleted local clip '{clip.Title}'.");
     }
 
     private async Task<bool> EnsureSignedInAsync()

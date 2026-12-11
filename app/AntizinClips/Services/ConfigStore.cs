@@ -19,6 +19,9 @@ public static class ConfigStore
         "AntizinClips"
     );
 
+    public static string CacheDir { get; } = Path.Combine(AppDataDir, "cache");
+    public static string ThumbsDir { get; } = Path.Combine(AppDataDir, "thumbs");
+
     private static string ConfigPath => Path.Combine(AppDataDir, "config.json");
     private static string ClipsPath => Path.Combine(AppDataDir, "clips.json");
 
@@ -81,7 +84,8 @@ public static class ConfigStore
     public static void SaveClips(IEnumerable<LocalClip> clips)
     {
         Directory.CreateDirectory(AppDataDir);
-        var json = JsonSerializer.Serialize(clips.ToList(), JsonOptions);
+        var localOnly = clips.Where(c => !c.IsRemoteOnly).ToList();
+        var json = JsonSerializer.Serialize(localOnly, JsonOptions);
         File.WriteAllText(ClipsPath, json);
     }
 }

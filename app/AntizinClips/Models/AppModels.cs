@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Text.Json.Serialization;
 
@@ -59,25 +60,56 @@ public sealed class LocalClip
     public bool IsPublic { get; set; }
 
     [JsonIgnore]
-    public string StatusLabel => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
-        ? "Shared"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "Private" : "Local Only");
+    public bool IsRemoteOnly { get; set; }
 
     [JsonIgnore]
-    public string StatusBadgeBackground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
-        ? "#CC3C48A8"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#CC7C5A14" : "#CC18181E");
+    public bool CanUpload => string.IsNullOrWhiteSpace(RemoteClipId) && !IsRemoteOnly;
 
     [JsonIgnore]
-    public string StatusBadgeForeground => IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)
-        ? "#E4E8FF"
-        : (!string.IsNullOrWhiteSpace(RemoteClipId) ? "#FDE68A" : "#D4D4DC");
+    public string StatusLabel
+    {
+        get
+        {
+            if (IsRemoteOnly)
+            {
+                return IsPublic && !string.IsNullOrWhiteSpace(ShareUrl) ? "Cloud · Shared" : "Cloud";
+            }
+            if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "Shared";
+            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "Synced";
+            return "Local Only";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusBadgeBackground
+    {
+        get
+        {
+            if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "#CC3C48A8";
+            if (IsRemoteOnly) return "#CC1D3B5E";
+            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "#CC244C34";
+            return "#CC18181E";
+        }
+    }
+
+    [JsonIgnore]
+    public string StatusBadgeForeground
+    {
+        get
+        {
+            if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "#E4E8FF";
+            if (IsRemoteOnly) return "#BAE6FD";
+            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "#BBF7D0";
+            return "#D4D4DC";
+        }
+    }
 
     [JsonIgnore]
     public string DurationBadge
     {
         get
         {
+            if (DurationSeconds <= 0) return "--:--";
             int total = Math.Max(0, (int)Math.Round(DurationSeconds));
             int mins = total / 60;
             int secs = total % 60;
@@ -101,6 +133,12 @@ public sealed class MeResponse
 {
     [JsonPropertyName("user")]
     public UserProfile? User { get; set; }
+}
+
+public sealed class ClipsListResponse
+{
+    [JsonPropertyName("clips")]
+    public List<RemoteClipDto>? Clips { get; set; }
 }
 
 public sealed class UploadClipResponse
@@ -135,9 +173,24 @@ public sealed class RemoteClipDto
     [JsonPropertyName("title")]
     public string Title { get; set; } = "";
 
+    [JsonPropertyName("size_bytes")]
+    public long SizeBytes { get; set; }
+
     [JsonPropertyName("is_public")]
     public int IsPublic { get; set; }
 
+    [JsonPropertyName("width")]
+    public int? Width { get; set; }
+
+    [JsonPropertyName("height")]
+    public int? Height { get; set; }
+
+    [JsonPropertyName("duration_seconds")]
+    public double? DurationSeconds { get; set; }
+
     [JsonPropertyName("share_url")]
     public string? ShareUrl { get; set; }
+
+    [JsonPropertyName("created_at")]
+    public string? CreatedAt { get; set; }
 }

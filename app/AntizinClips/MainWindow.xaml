@@ -19,6 +19,7 @@
         SizeChanged="Window_SizeChanged">
     <Window.Resources>
         <local:ThumbnailImageConverter x:Key="ThumbConverter" />
+        <BooleanToVisibilityConverter x:Key="BoolToVis" />
     </Window.Resources>
 
     <shell:WindowChrome.WindowChrome>
@@ -240,11 +241,16 @@
                                     BorderThickness="1"
                                     CornerRadius="10"
                                     Padding="8,2"
-                                    Margin="8,0,0,0">
+                                    Margin="8,0,8,0">
                                 <TextBlock x:Name="ClipsCountText" Text="0" FontSize="11" Foreground="#A1A1AA" />
                             </Border>
+                            <Button x:Name="SyncButton"
+                                    Content="↻ Sync"
+                                    Padding="8,2"
+                                    FontSize="11"
+                                    Click="SyncButton_Click" />
                         </StackPanel>
-                        <TextBlock Text="Stored on your PC until you upload or share"
+                        <TextBlock Text="Local clips stay on your PC until uploaded or shared"
                                    Foreground="#7A7A86"
                                    FontSize="12"
                                    HorizontalAlignment="Right"
@@ -389,6 +395,7 @@
                                                     Padding="9,4"
                                                     FontSize="11.5"
                                                     Margin="0,0,6,0"
+                                                    Visibility="{Binding CanUpload, Converter={StaticResource BoolToVis}}"
                                                     Tag="{Binding}"
                                                     Click="UploadClip_Click" />
                                             <Button Content="{Binding ShareButtonLabel}"

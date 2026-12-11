@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Net;
@@ -34,6 +35,22 @@ public sealed class ApiClient : IDisposable
         var body = await res.Content.ReadAsStringAsync(ct);
         var parsed = JsonSerializer.Deserialize<MeResponse>(body);
         return parsed?.User;
+    }
+
+    public async Task<List<RemoteClipDto>> GetClipsAsync(string baseUrl, string token, CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(HttpMethod.Get, $"{baseUrl.TrimEnd('/')}/api/clips");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Failed to load cloud clips ({(int)res.StatusCode}).");
+        }
+
+        var body = await res.Content.ReadAsStringAsync(ct);
+        var parsed = JsonSerializer.Deserialize<ClipsListResponse>(body);
+        return parsed?.Clips ?? new List<RemoteClipDto>();
     }
 
     public async Task<string> LoginWithBrowserAsync(string baseUrl, CancellationToken ct = default)
@@ -104,22 +121,102 @@ public sealed class ApiClient : IDisposable
         fileContent.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
         form.Add(fileContent, "file", Path.GetFileName(clip.FilePath));
 
-        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/clips")
+        FileStream? thumbStream = null;
+        StreamContent? thumbContent = null;
+        if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath))
         {
-            Content = form,
-        };
+            thumbStream = File.OpenRead(clip.ThumbnailPath);
+            thumbContent = new StreamContent(thumbStream);
+            thumbContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
+            form.Add(thumbContent, "thumbnail", "thumb.jpg");
+        }
+
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/clips")
+            {
+                Content = form,
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+            using var res = await _http.SendAsync(req, ct);
+            var body = await res.Content.ReadAsStringAsync(ct);
+            var parsed = JsonSerializer.Deserialize<UploadClipResponse>(body);
+
+            if (!res.IsSuccessStatusCode || parsed?.Clip == null)
+            {
+                throw new InvalidOperationException(parsed?.Error ?? $"Upload failed ({(int)res.StatusCode}).");
+            }
+
+            return parsed.Clip;
+        }
+        finally
+        {
+            thumbContent?.Dispose();
+            if (thumbStream != null) await thumbStream.DisposeAsync();
+        }
+    }
+
+    public async Task<bool> DownloadThumbnailAsync(
+        string baseUrl,
+        string token,
+        string remoteClipId,
+        string destPath,
+        CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"{baseUrl.TrimEnd('/')}/api/clips/{Uri.EscapeDataString(remoteClipId)}/thumbnail"
+        );
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
         using var res = await _http.SendAsync(req, ct);
-        var body = await res.Content.ReadAsStringAsync(ct);
-        var parsed = JsonSerializer.Deserialize<UploadClipResponse>(body);
+        if (!res.IsSuccessStatusCode) return false;
 
-        if (!res.IsSuccessStatusCode || parsed?.Clip == null)
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+        string tmp = destPath + ".tmp";
+        await using (var fs = File.Create(tmp))
         {
-            throw new InvalidOperationException(parsed?.Error ?? $"Upload failed ({(int)res.StatusCode}).");
+            await res.Content.CopyToAsync(fs, ct);
+        }
+        File.Move(tmp, destPath, overwrite: true);
+        return true;
+    }
+
+    public async Task DownloadClipVideoAsync(
+        string baseUrl,
+        string token,
+        string remoteClipId,
+        string destPath,
+        CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(
+            HttpMethod.Get,
+            $"{baseUrl.TrimEnd('/')}/api/clips/{Uri.EscapeDataString(remoteClipId)}/video"
+        );
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+        if (!res.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException($"Download failed ({(int)res.StatusCode}).");
         }
 
-        return parsed.Clip;
+        Directory.CreateDirectory(Path.GetDirectoryName(destPath)!);
+        string tmp = destPath + ".tmp";
+        try
+        {
+            await using (var fs = File.Create(tmp))
+            {
+                await res.Content.CopyToAsync(fs, ct);
+            }
+            File.Move(tmp, destPath, overwrite: true);
+        }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     public async Task<ShareClipResponse> ShareClipAsync(
@@ -143,6 +240,25 @@ public sealed class ApiClient : IDisposable
 
         return JsonSerializer.Deserialize<ShareClipResponse>(body)
             ?? throw new InvalidOperationException("Unexpected share response.");
+    }
+
+    public async Task DeleteRemoteClipAsync(
+        string baseUrl,
+        string token,
+        string remoteClipId,
+        CancellationToken ct = default)
+    {
+        using var req = new HttpRequestMessage(
+            HttpMethod.Delete,
+            $"{baseUrl.TrimEnd('/')}/api/clips/{Uri.EscapeDataString(remoteClipId)}"
+        );
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var res = await _http.SendAsync(req, ct);
+        if (!res.IsSuccessStatusCode && res.StatusCode != HttpStatusCode.NotFound)
+        {
+            throw new InvalidOperationException($"Cloud delete failed ({(int)res.StatusCode}).");
+        }
     }
 
     private static int FindFreePort()

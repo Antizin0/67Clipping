@@ -60,6 +60,11 @@ export default {
       return handleGetClipVideo(request, env, videoMatch[1], false);
     }
 
+    const thumbMatch = url.pathname.match(/^\/api\/clips\/([a-zA-Z0-9-]+)\/thumbnail$/);
+    if (thumbMatch && request.method === "GET") {
+      return handleGetClipThumbnail(request, env, thumbMatch[1]);
+    }
+
     const publicVideoMatch = url.pathname.match(/^\/c\/([a-zA-Z0-9-]+)\/video$/);
     if (publicVideoMatch && (request.method === "GET" || request.method === "HEAD")) {
       return handleGetClipVideo(request, env, publicVideoMatch[1], true);
@@ -496,6 +501,12 @@ async function handleUploadClip(request, url, env) {
     return json({ error: "Failed to upload clip to storage." }, 502);
   }
 
+  const thumbFile = formData.get("thumbnail");
+  if (thumbFile && typeof thumbFile !== "string" && thumbFile.size > 0 && thumbFile.size <= 2 * 1024 * 1024) {
+    const thumbKey = `thumbs/${session.id}/${clipId}.jpg`;
+    await storagePut(env, thumbKey, thumbFile.stream(), thumbFile.size, "image/jpeg").catch(() => {});
+  }
+
   try {
     await env.DB.prepare(
       `INSERT INTO clips (id, user_site_id, user_id, title, r2_key, content_type, size_bytes, is_public, width, height, duration_seconds, created_at)
@@ -716,6 +727,40 @@ async function handleGetClipVideo(request, env, clipId, publicOnly) {
   return new Response(object.body, { status: 200, headers });
 }
 
+async function handleGetClipThumbnail(request, env, clipId) {
+  const session = await getSession(request, env);
+  if (!session) {
+    return new Response("Unauthorized", { status: 401 });
+  }
+  if (!env.DB || !hasClipStorage(env)) {
+    return new Response("Clip storage is not configured.", { status: 503 });
+  }
+
+  const clip = await env.DB.prepare(
+    "SELECT id FROM clips WHERE id = ? AND user_id = ?"
+  )
+    .bind(clipId, session.id)
+    .first();
+
+  if (!clip) {
+    return new Response("Not Found", { status: 404 });
+  }
+
+  const thumbKey = `thumbs/${session.id}/${clipId}.jpg`;
+  const object = await storageGet(env, thumbKey, null);
+  if (!object) {
+    return new Response("Not Found", { status: 404 });
+  }
+
+  return new Response(object.body, {
+    status: 200,
+    headers: {
+      "content-type": "image/jpeg",
+      "cache-control": "private, max-age=3600",
+    },
+  });
+}
+
 async function handleDeleteClip(request, env, clipId) {
   const session = await getSession(request, env);
   if (!session) {
@@ -739,6 +784,7 @@ async function handleDeleteClip(request, env, clipId) {
     .bind(clipId, session.id)
     .run();
   await storageDelete(env, clip.r2_key);
+  await storageDelete(env, `thumbs/${session.id}/${clipId}.jpg`).catch(() => {});
 
   return json({ ok: true }, 200);
 }
@@ -1404,6 +1450,12 @@ const INDEX_HTML = `<!doctype html>
       });
 
       await loadClips(clipsContainer);
+
+      document.addEventListener("visibilitychange", () => {
+        if (document.visibilityState === "visible" && activeMenu) {
+          loadClips(clipsContainer);
+        }
+      });
     }
 
     async function loadClips(container) {
