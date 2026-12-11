@@ -109,51 +109,112 @@ public sealed class ApiClient : IDisposable
             throw new FileNotFoundException("Local clip file was not found.", clip.FilePath);
         }
 
-        using var form = new MultipartFormDataContent();
-        form.Add(new StringContent(clip.Title ?? "Clip"), "title");
-        form.Add(new StringContent(makePublic ? "1" : "0"), "is_public");
-        if (clip.Width > 0) form.Add(new StringContent(clip.Width.ToString()), "width");
-        if (clip.Height > 0) form.Add(new StringContent(clip.Height.ToString()), "height");
-        if (clip.DurationSeconds > 0) form.Add(new StringContent(clip.DurationSeconds.ToString("F1")), "duration_seconds");
+        using var form = new CleanMultipartContent();
+        form.AddField("title", clip.Title ?? "Clip");
+        form.AddField("is_public", makePublic ? "1" : "0");
+        if (clip.Width > 0) form.AddField("width", clip.Width.ToString());
+        if (clip.Height > 0) form.AddField("height", clip.Height.ToString());
+        if (clip.DurationSeconds > 0) form.AddField("duration_seconds", clip.DurationSeconds.ToString("F1"));
 
-        await using var fs = File.OpenRead(clip.FilePath);
-        using var fileContent = new StreamContent(fs);
-        fileContent.Headers.ContentType = new MediaTypeHeaderValue("video/mp4");
-        form.Add(fileContent, "file", Path.GetFileName(clip.FilePath));
+        form.AddFile("file", Path.GetFileName(clip.FilePath), "video/mp4", clip.FilePath);
 
-        FileStream? thumbStream = null;
-        StreamContent? thumbContent = null;
         if (!string.IsNullOrWhiteSpace(clip.ThumbnailPath) && File.Exists(clip.ThumbnailPath))
         {
-            thumbStream = File.OpenRead(clip.ThumbnailPath);
-            thumbContent = new StreamContent(thumbStream);
-            thumbContent.Headers.ContentType = new MediaTypeHeaderValue("image/jpeg");
-            form.Add(thumbContent, "thumbnail", "thumb.jpg");
+            form.AddFile("thumbnail", "thumb.jpg", "image/jpeg", clip.ThumbnailPath);
         }
 
-        try
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/clips")
         {
-            using var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl.TrimEnd('/')}/api/clips")
-            {
-                Content = form,
-            };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            Content = form,
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-            using var res = await _http.SendAsync(req, ct);
-            var body = await res.Content.ReadAsStringAsync(ct);
-            var parsed = JsonSerializer.Deserialize<UploadClipResponse>(body);
+        using var res = await _http.SendAsync(req, ct);
+        var body = await res.Content.ReadAsStringAsync(ct);
+        var parsed = JsonSerializer.Deserialize<UploadClipResponse>(body);
 
-            if (!res.IsSuccessStatusCode || parsed?.Clip == null)
+        if (!res.IsSuccessStatusCode || parsed?.Clip == null)
+        {
+            throw new InvalidOperationException(parsed?.Error ?? $"Upload failed ({(int)res.StatusCode}).");
+        }
+
+        return parsed.Clip;
+    }
+
+    private sealed class CleanMultipartContent : HttpContent
+    {
+        private readonly string _boundary = "----AntizinBoundary" + Guid.NewGuid().ToString("N");
+        private readonly List<(string Header, byte[] Body)> _parts = new();
+        private readonly List<(string Header, string FilePath, long FileLength)> _fileParts = new();
+
+        public CleanMultipartContent()
+        {
+            Headers.TryAddWithoutValidation("Content-Type", $"multipart/form-data; boundary={_boundary}");
+        }
+
+        public void AddField(string name, string value)
+        {
+            string safeName = name.Replace("\"", "");
+            string header = $"--{_boundary}\r\nContent-Disposition: form-data; name=\"{safeName}\"\r\n\r\n";
+            _parts.Add((header, Encoding.UTF8.GetBytes(value)));
+        }
+
+        public void AddFile(string name, string fileName, string contentType, string filePath)
+        {
+            string safeName = name.Replace("\"", "");
+            string safeFile = (fileName ?? "file.bin").Replace("\"", "_").Replace("\r", "").Replace("\n", "");
+            string header =
+                $"--{_boundary}\r\n" +
+                $"Content-Disposition: form-data; name=\"{safeName}\"; filename=\"{safeFile}\"\r\n" +
+                $"Content-Type: {contentType}\r\n\r\n";
+            long len = new FileInfo(filePath).Length;
+            _fileParts.Add((header, filePath, len));
+        }
+
+        protected override bool TryComputeLength(out long length)
+        {
+            long total = 0;
+            foreach (var p in _parts)
             {
-                throw new InvalidOperationException(parsed?.Error ?? $"Upload failed ({(int)res.StatusCode}).");
+                total += Encoding.UTF8.GetByteCount(p.Header) + p.Body.Length + 2;
+            }
+            foreach (var f in _fileParts)
+            {
+                total += Encoding.UTF8.GetByteCount(f.Header) + f.FileLength + 2;
+            }
+            total += Encoding.UTF8.GetByteCount($"--{_boundary}--\r\n");
+            length = total;
+            return true;
+        }
+
+        protected override Task SerializeToStreamAsync(Stream stream, TransportContext? context)
+            => SerializeToStreamAsync(stream, context, CancellationToken.None);
+
+        protected override async Task SerializeToStreamAsync(Stream stream, TransportContext? context, CancellationToken ct)
+        {
+            byte[] crlf = "\r\n"u8.ToArray();
+
+            foreach (var p in _parts)
+            {
+                byte[] headerBytes = Encoding.UTF8.GetBytes(p.Header);
+                await stream.WriteAsync(headerBytes, ct);
+                await stream.WriteAsync(p.Body, ct);
+                await stream.WriteAsync(crlf, ct);
             }
 
-            return parsed.Clip;
-        }
-        finally
-        {
-            thumbContent?.Dispose();
-            if (thumbStream != null) await thumbStream.DisposeAsync();
+            foreach (var f in _fileParts)
+            {
+                byte[] headerBytes = Encoding.UTF8.GetBytes(f.Header);
+                await stream.WriteAsync(headerBytes, ct);
+                await using (var fs = File.OpenRead(f.FilePath))
+                {
+                    await fs.CopyToAsync(stream, ct);
+                }
+                await stream.WriteAsync(crlf, ct);
+            }
+
+            byte[] endBytes = Encoding.UTF8.GetBytes($"--{_boundary}--\r\n");
+            await stream.WriteAsync(endBytes, ct);
         }
     }
 

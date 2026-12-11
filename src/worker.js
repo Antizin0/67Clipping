@@ -445,8 +445,8 @@ async function handleUploadClip(request, url, env) {
   let formData;
   try {
     formData = await request.formData();
-  } catch {
-    return json({ error: "Expected multipart/form-data upload." }, 400);
+  } catch (err) {
+    return json({ error: `Expected multipart/form-data upload (${err?.message || "parse error"}).` }, 400);
   }
 
   const file = formData.get("file");
