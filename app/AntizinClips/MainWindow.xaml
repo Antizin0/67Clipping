@@ -503,9 +503,9 @@
                                         Click="TrimReset_Click" />
                                 <Button x:Name="TrimApplyButton"
                                         Content="Trim Clip"
-                                        Background="#F59E0B"
-                                        BorderBrush="#F59E0B"
-                                        Foreground="#120E04"
+                                        Background="#2A3166"
+                                        BorderBrush="#5865F2"
+                                        Foreground="#E4E8FF"
                                         FontWeight="SemiBold"
                                         Padding="12,5"
                                         FontSize="12"
