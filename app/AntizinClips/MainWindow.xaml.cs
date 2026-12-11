@@ -182,17 +182,44 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        double available = Math.Max(280, ActualWidth - 56);
-        int cols = Math.Max(1, (int)Math.Floor((available + 14) / 285.0));
-        if (cols < 3 && available >= 760) cols = 3;
+        double available = Math.Max(260, ActualWidth - 184 - 56);
+        int cols = Math.Max(1, (int)Math.Floor((available + 14) / 260.0));
+        if (cols < 3 && available >= 680) cols = 3;
         double w = Math.Floor((available - (cols * 14)) / cols);
-        CardWidth = Math.Max(220, w);
+        CardWidth = Math.Max(200, w);
+    }
+
+    private void ClipsTabButton_Click(object sender, RoutedEventArgs e) => SelectTab(showClips: true);
+
+    private void SettingsTabButton_Click(object sender, RoutedEventArgs e) => SelectTab(showClips: false);
+
+    private void SelectTab(bool showClips)
+    {
+        ClipsView.Visibility = showClips ? Visibility.Visible : Visibility.Collapsed;
+        SettingsView.Visibility = showClips ? Visibility.Collapsed : Visibility.Visible;
+
+        var activeBg = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#1B1C28"));
+        var activeBorder = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#5865F2"));
+        var activeFg = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FFFFFF"));
+        var idleFg = new SolidColorBrush((System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#9A9AA6"));
+        var transparent = System.Windows.Media.Brushes.Transparent;
+
+        ClipsTabButton.Background = showClips ? activeBg : transparent;
+        ClipsTabButton.BorderBrush = showClips ? activeBorder : transparent;
+        ClipsTabButton.Foreground = showClips ? activeFg : idleFg;
+        ClipsTabIndicator.Background = showClips ? activeBorder : transparent;
+
+        SettingsTabButton.Background = showClips ? transparent : activeBg;
+        SettingsTabButton.BorderBrush = showClips ? transparent : activeBorder;
+        SettingsTabButton.Foreground = showClips ? idleFg : activeFg;
+        SettingsTabIndicator.Background = showClips ? transparent : activeBorder;
     }
 
     private void ApplyConfigToUi()
     {
         _initializingUi = true;
         LookbackTextBox.Text = _config.LookbackSeconds.ToString();
+        ClipsFolderText.Text = _config.OutputDirectory;
         UpdateHotkeyUi();
         AudioCheckBox.IsChecked = _config.CaptureAudio;
 
@@ -1178,7 +1205,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             if (!string.IsNullOrWhiteSpace(clip.ShareUrl))
             {
                 System.Windows.Clipboard.SetText(clip.ShareUrl);
-                StatusText.Text = $"Copied Discord share link: {clip.ShareUrl}";
+                StatusText.Text = $"Copied share link: {clip.ShareUrl}";
             }
         }
         catch (Exception ex)
