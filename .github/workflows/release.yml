@@ -38,7 +38,7 @@ jobs:
       - name: Publish 67Clipping.exe
         shell: pwsh
         run: |
-          dotnet publish app/67Clipping/67Clipping.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=${{ steps.ver.outputs.version }} -p:IncludeSourceRevisionInInformationalVersion=false -o publish
+          dotnet publish app/67Clipping/67Clipping.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:Version=${{ steps.ver.outputs.version }} -p:IncludeSourceRevisionInInformationalVersion=false -o publish
 
       - name: Stage FFmpeg binaries for installer
         shell: pwsh
@@ -73,5 +73,4 @@ jobs:
           name: 67 Clipping ${{ steps.ver.outputs.tag }}
           files: |
             installer/Output/67Clipping-Setup.exe
-            publish/67Clipping.exe
             latest.json

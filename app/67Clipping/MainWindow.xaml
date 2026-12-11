@@ -5,6 +5,7 @@
         xmlns:controls="clr-namespace:SixSevenClipping.Controls"
         xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
         Title="67 Clipping"
+        Icon="Assets/app.ico"
         Width="960"
         Height="740"
         MinWidth="740"
@@ -46,7 +47,11 @@
                     </Grid.ColumnDefinitions>
 
                     <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                        <Ellipse Width="10" Height="10" Fill="#5865F2" Margin="0,0,9,0" />
+                        <Image Source="Assets/app.ico"
+                               Width="16"
+                               Height="16"
+                               Margin="0,0,8,0"
+                               RenderOptions.BitmapScalingMode="HighQuality" />
                         <TextBlock Text="67 Clipping" FontSize="13" FontWeight="SemiBold" Foreground="#F4F4F6" VerticalAlignment="Center" />
 
                         <Border x:Name="StatusPill"

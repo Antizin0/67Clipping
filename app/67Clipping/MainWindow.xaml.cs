@@ -269,9 +269,27 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void SetupTrayIcon()
     {
+        Icon trayIcon = SystemIcons.Application;
+        try
+        {
+            var res = System.Windows.Application.GetResourceStream(new Uri("pack://application:,,,/Assets/app.ico"));
+            if (res?.Stream != null)
+            {
+                using (res.Stream)
+                {
+                    trayIcon = new Icon(res.Stream);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(Environment.ProcessPath))
+            {
+                trayIcon = System.Drawing.Icon.ExtractAssociatedIcon(Environment.ProcessPath) ?? SystemIcons.Application;
+            }
+        }
+        catch { }
+
         _trayIcon = new Forms.NotifyIcon
         {
-            Icon = SystemIcons.Application,
+            Icon = trayIcon,
             Text = "67 Clipping",
             Visible = true,
         };
