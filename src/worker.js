@@ -1212,25 +1212,25 @@ const INDEX_HTML = `<!doctype html>
     }
     .container {
       width: 100%;
-      max-width: 820px;
+      max-width: 1080px;
       margin: 0 auto;
-      padding: 76px 20px 48px;
+      padding: 76px 24px 48px;
     }
     .meta {
       margin: 6px 0;
-      color: #aaa;
-      font-size: 14px;
+      color: #9a9aa6;
+      font-size: 13px;
     }
     .box {
       padding: 16px;
       border: 1px solid #26262b;
-      border-radius: 8px;
-      background: #161619;
+      border-radius: 10px;
+      background: #141419;
       text-align: left;
     }
     .row {
       display: flex;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
       align-items: center;
     }
@@ -1239,30 +1239,137 @@ const INDEX_HTML = `<!doctype html>
       min-width: 180px;
       background: #101012;
     }
+    .clips-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin: 24px 0 14px;
+    }
     .clips {
-      margin-top: 20px;
       display: grid;
-      gap: 16px;
+      grid-template-columns: repeat(auto-fill, minmax(270px, 1fr));
+      gap: 20px 16px;
     }
     .clip {
-      padding: 14px;
-      border: 1px solid #26262b;
-      border-radius: 8px;
-      background: #161619;
       text-align: left;
     }
-    .clip-head {
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #060608;
+      border: 1px solid #22222b;
+      cursor: pointer;
+    }
+    .thumb-wrap:hover {
+      border-color: #5865F2;
+    }
+    .thumb-wrap img,
+    .thumb-wrap video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      pointer-events: none;
+    }
+    .badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 3px 7px;
+      border-radius: 5px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(29, 59, 94, 0.85);
+      color: #bae6fd;
+    }
+    .badge.shared {
+      background: rgba(60, 72, 168, 0.88);
+      color: #e4e8ff;
+    }
+    .dur-pill {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(11, 11, 14, 0.84);
+      color: #fff;
+    }
+    .play-overlay {
+      position: absolute;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: rgba(0, 0, 0, 0.18);
+      opacity: 0;
+      transition: opacity 0.15s ease;
+    }
+    .thumb-wrap:hover .play-overlay {
+      opacity: 1;
+    }
+    .play-circle {
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      display: grid;
+      place-items: center;
+      background: rgba(13, 13, 16, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      color: #fff;
+      font-size: 15px;
+      padding-left: 2px;
+    }
+    .clip-title {
+      margin-top: 8px;
+      font-weight: 600;
+      font-size: 14px;
+      color: #f4f4f6;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .clip-sub {
+      margin: 3px 0 8px;
+      color: #858592;
+      font-size: 12px;
+    }
+    .clip-btn {
+      padding: 5px 10px;
+      font-size: 12px;
+    }
+    .clip-btn.share {
+      background: #5865F2;
+      border-color: #5865F2;
+    }
+    dialog.player-modal {
+      width: min(880px, 94vw);
+      background: #141419;
+      color: #eee;
+      border: 1px solid #292935;
+      border-radius: 12px;
+      padding: 16px;
+    }
+    dialog.player-modal::backdrop {
+      background: rgba(8, 8, 10, 0.82);
+    }
+    .player-head {
       display: flex;
       justify-content: space-between;
       align-items: center;
       gap: 12px;
-      margin-bottom: 10px;
+      margin-bottom: 12px;
     }
-    video {
+    .player-video {
       width: 100%;
-      max-height: 440px;
-      border-radius: 6px;
+      max-height: 70vh;
+      border-radius: 8px;
       background: #000;
+      display: block;
     }
   </style>
 </head>
@@ -1419,20 +1526,69 @@ const INDEX_HTML = `<!doctype html>
       \`;
       main.appendChild(uploadBox);
 
+      const clipsHead = document.createElement("div");
+      clipsHead.className = "clips-head";
+      clipsHead.innerHTML = '<div style="font-size:15px;font-weight:600;color:#f4f4f6;">Clips</div>';
+      main.appendChild(clipsHead);
+
       const clipsContainer = document.createElement("div");
       clipsContainer.className = "clips";
       main.appendChild(clipsContainer);
       app.appendChild(main);
+
+      const modal = document.createElement("dialog");
+      modal.className = "player-modal";
+      modal.innerHTML = \`
+        <div class="player-head">
+          <div id="modalTitle" style="font-weight:600;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;"></div>
+          <button id="modalClose" type="button" class="clip-btn">Close</button>
+        </div>
+        <video id="modalVideo" class="player-video" controls playsinline></video>
+      \`;
+      app.appendChild(modal);
+
+      const modalVideo = modal.querySelector("#modalVideo");
+      const modalTitle = modal.querySelector("#modalTitle");
+      const closeModal = () => {
+        modalVideo.pause();
+        modalVideo.removeAttribute("src");
+        modalVideo.load();
+        modal.close();
+      };
+      modal.querySelector("#modalClose").addEventListener("click", closeModal);
+      modal.addEventListener("click", (e) => {
+        if (e.target === modal) closeModal();
+      });
+      modal.addEventListener("cancel", (e) => {
+        e.preventDefault();
+        closeModal();
+      });
+
+      function openClipModal(clip) {
+        modalTitle.textContent = clip.title;
+        modalVideo.src = \`/api/clips/\${clip.id}/video\`;
+        modal.showModal();
+        modalVideo.play().catch(() => {});
+      }
 
       const statusEl = uploadBox.querySelector("#uploadStatus");
 
       uploadBox.addEventListener("submit", async (e) => {
         e.preventDefault();
         const formData = new FormData(uploadBox);
+        const fileInput = uploadBox.querySelector('input[name="file"]');
+        const pickedFile = fileInput && fileInput.files ? fileInput.files[0] : null;
         const submitBtn = uploadBox.querySelector("button[type=submit]");
         submitBtn.disabled = true;
         statusEl.textContent = "Uploading...";
         try {
+          if (pickedFile) {
+            const meta = await extractVideoPreview(pickedFile);
+            if (meta.duration) formData.set("duration_seconds", meta.duration.toFixed(1));
+            if (meta.width) formData.set("width", String(meta.width));
+            if (meta.height) formData.set("height", String(meta.height));
+            if (meta.thumbBlob) formData.set("thumbnail", meta.thumbBlob, "thumb.jpg");
+          }
           const res = await fetch("/api/clips", { method: "POST", body: formData });
           const payload = await res.json();
           if (!res.ok) {
@@ -1440,7 +1596,7 @@ const INDEX_HTML = `<!doctype html>
           } else {
             statusEl.textContent = "Uploaded.";
             uploadBox.reset();
-            await loadClips(clipsContainer);
+            await loadClips(clipsContainer, openClipModal);
           }
         } catch {
           statusEl.textContent = "Upload failed.";
@@ -1449,16 +1605,63 @@ const INDEX_HTML = `<!doctype html>
         }
       });
 
-      await loadClips(clipsContainer);
+      await loadClips(clipsContainer, openClipModal);
 
       document.addEventListener("visibilitychange", () => {
         if (document.visibilityState === "visible" && activeMenu) {
-          loadClips(clipsContainer);
+          loadClips(clipsContainer, openClipModal);
         }
       });
     }
 
-    async function loadClips(container) {
+    function extractVideoPreview(file) {
+      return new Promise((resolve) => {
+        const video = document.createElement("video");
+        const url = URL.createObjectURL(file);
+        let settled = false;
+        const finish = (out) => {
+          if (settled) return;
+          settled = true;
+          URL.revokeObjectURL(url);
+          resolve(out);
+        };
+        setTimeout(() => finish({}), 3000);
+        video.muted = true;
+        video.preload = "metadata";
+        video.src = url;
+        video.onloadedmetadata = () => {
+          const target = video.duration > 1 ? 0.8 : 0.1;
+          video.currentTime = Math.min(target, video.duration || 0);
+        };
+        video.onseeked = () => {
+          try {
+            const w = video.videoWidth || 480;
+            const h = video.videoHeight || 270;
+            const scale = Math.min(1, 480 / w);
+            const canvas = document.createElement("canvas");
+            canvas.width = Math.round(w * scale);
+            canvas.height = Math.round(h * scale);
+            canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+            canvas.toBlob((blob) => {
+              finish({ duration: video.duration || 0, width: video.videoWidth, height: video.videoHeight, thumbBlob: blob });
+            }, "image/jpeg", 0.82);
+          } catch {
+            finish({ duration: video.duration || 0, width: video.videoWidth, height: video.videoHeight });
+          }
+        };
+        video.onerror = () => finish({});
+      });
+    }
+
+    function formatDuration(sec) {
+      if (!sec || sec <= 0) return "--:--";
+      const total = Math.round(sec);
+      const mins = Math.floor(total / 60);
+      const rem = total % 60;
+      return \`\${mins}:\${String(rem).padStart(2, "0")}\`;
+    }
+
+    async function loadClips(container, openClipModal) {
       container.innerHTML = '<div class="meta">Loading clips...</div>';
       const res = await fetch("/api/clips");
       if (!res.ok) {
@@ -1478,28 +1681,55 @@ const INDEX_HTML = `<!doctype html>
         const card = document.createElement("div");
         card.className = "clip";
 
-        const head = document.createElement("div");
-        head.className = "clip-head";
+        const thumbWrap = document.createElement("div");
+        thumbWrap.className = "thumb-wrap";
+        thumbWrap.addEventListener("click", () => openClipModal(clip));
 
-        const info = document.createElement("div");
+        const img = document.createElement("img");
+        img.src = \`/api/clips/\${clip.id}/thumbnail\`;
+        img.alt = clip.title;
+        img.onerror = () => {
+          img.remove();
+          const previewVid = document.createElement("video");
+          previewVid.muted = true;
+          previewVid.playsInline = true;
+          previewVid.preload = "metadata";
+          previewVid.src = \`/api/clips/\${clip.id}/video#t=0.5\`;
+          thumbWrap.prepend(previewVid);
+        };
+        thumbWrap.appendChild(img);
+
+        const badge = document.createElement("div");
+        badge.className = clip.is_public ? "badge shared" : "badge";
+        badge.textContent = clip.is_public ? "Cloud · Shared" : "Cloud";
+        thumbWrap.appendChild(badge);
+
+        if (clip.duration_seconds) {
+          const dur = document.createElement("div");
+          dur.className = "dur-pill";
+          dur.textContent = formatDuration(clip.duration_seconds);
+          thumbWrap.appendChild(dur);
+        }
+
+        const playOverlay = document.createElement("div");
+        playOverlay.className = "play-overlay";
+        playOverlay.innerHTML = '<div class="play-circle">▶</div>';
+        thumbWrap.appendChild(playOverlay);
+
         const title = document.createElement("div");
+        title.className = "clip-title";
         title.textContent = clip.title;
-        title.style.fontWeight = "600";
 
         const sub = document.createElement("div");
-        sub.className = "meta";
+        sub.className = "clip-sub";
         sub.textContent = \`\${formatBytes(clip.size_bytes)} · \${new Date(clip.created_at).toLocaleString()}\`;
-
-        info.appendChild(title);
-        info.appendChild(sub);
 
         const actions = document.createElement("div");
         actions.className = "row";
 
         const shareBtn = document.createElement("button");
-        shareBtn.style.padding = "6px 12px";
-        shareBtn.style.fontSize = "13px";
-        shareBtn.textContent = clip.is_public ? "Copy Share Link" : "Share";
+        shareBtn.className = "clip-btn share";
+        shareBtn.textContent = clip.is_public ? "Copy Link" : "Share";
         shareBtn.addEventListener("click", async () => {
           shareBtn.disabled = true;
           try {
@@ -1511,14 +1741,16 @@ const INDEX_HTML = `<!doctype html>
               shareUrl = sData.share_url;
               clip.is_public = 1;
               clip.share_url = shareUrl;
+              badge.className = "badge shared";
+              badge.textContent = "Cloud · Shared";
             }
             if (shareUrl && navigator.clipboard) {
               await navigator.clipboard.writeText(shareUrl);
               shareBtn.textContent = "Copied!";
-              setTimeout(() => { shareBtn.textContent = "Copy Share Link"; }, 1800);
+              setTimeout(() => { shareBtn.textContent = "Copy Link"; }, 1800);
             } else if (shareUrl) {
               prompt("Share link:", shareUrl);
-              shareBtn.textContent = "Copy Share Link";
+              shareBtn.textContent = "Copy Link";
             }
           } finally {
             shareBtn.disabled = false;
@@ -1526,13 +1758,13 @@ const INDEX_HTML = `<!doctype html>
         });
 
         const delBtn = document.createElement("button");
-        delBtn.className = "danger";
+        delBtn.className = "danger clip-btn";
         delBtn.textContent = "Delete";
         delBtn.addEventListener("click", async () => {
           delBtn.disabled = true;
           const delRes = await fetch(\`/api/clips/\${clip.id}\`, { method: "DELETE" });
           if (delRes.ok) {
-            await loadClips(container);
+            await loadClips(container, openClipModal);
           } else {
             delBtn.disabled = false;
           }
@@ -1541,16 +1773,10 @@ const INDEX_HTML = `<!doctype html>
         actions.appendChild(shareBtn);
         actions.appendChild(delBtn);
 
-        head.appendChild(info);
-        head.appendChild(actions);
-
-        const video = document.createElement("video");
-        video.controls = true;
-        video.preload = "metadata";
-        video.src = \`/api/clips/\${clip.id}/video\`;
-
-        card.appendChild(head);
-        card.appendChild(video);
+        card.appendChild(thumbWrap);
+        card.appendChild(title);
+        card.appendChild(sub);
+        card.appendChild(actions);
         container.appendChild(card);
       }
     }

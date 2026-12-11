@@ -182,9 +182,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_SizeChanged(object sender, SizeChangedEventArgs e)
     {
-        double available = Math.Max(260, ActualWidth - 184 - 56);
-        int cols = Math.Max(1, (int)Math.Floor((available + 14) / 260.0));
-        if (cols < 3 && available >= 680) cols = 3;
+        double available = Math.Max(260, ActualWidth - 144 - 56);
+        int cols = Math.Max(1, (int)Math.Floor((available + 14) / 250.0));
+        if (cols < 3 && available >= 660) cols = 3;
         double w = Math.Floor((available - (cols * 14)) / cols);
         CardWidth = Math.Max(200, w);
     }
@@ -1222,11 +1222,21 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     {
         if (sender is not System.Windows.Controls.Button { Tag: LocalClip clip } btn) return;
 
-        if (clip.IsRemoteOnly && !string.IsNullOrWhiteSpace(clip.RemoteClipId))
+        bool hasRemote = !string.IsNullOrWhiteSpace(clip.RemoteClipId);
+        if (hasRemote)
         {
+            if (string.IsNullOrWhiteSpace(_config.AuthToken) || _currentUser == null)
+            {
+                StatusText.Text = "Sign in with Discord to delete uploaded clips from the website.";
+                return;
+            }
+
+            string promptMsg = clip.IsRemoteOnly
+                ? $"Delete '{clip.Title}' from your website account?"
+                : $"Delete '{clip.Title}' from both your PC and antizin.xyz?";
             var confirm = System.Windows.MessageBox.Show(
-                $"Delete '{clip.Title}' from your website account?",
-                "Delete Cloud Clip",
+                promptMsg,
+                "Delete Clip",
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning);
             if (confirm != MessageBoxResult.Yes) return;
@@ -1234,10 +1244,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
             btn.IsEnabled = false;
             try
             {
-                if (!string.IsNullOrWhiteSpace(_config.AuthToken))
-                {
-                    await _api.DeleteRemoteClipAsync(_config.SiteBaseUrl, _config.AuthToken, clip.RemoteClipId);
-                }
+                await _api.DeleteRemoteClipAsync(_config.SiteBaseUrl, _config.AuthToken, clip.RemoteClipId!);
             }
             catch (Exception ex)
             {
@@ -1273,11 +1280,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _clips.Remove(clip);
         ConfigStore.SaveClips(_clips);
         UpdateClipEmptyState();
-        StatusText.Text = clip.IsRemoteOnly
-            ? $"Deleted cloud clip '{clip.Title}'."
-            : (!string.IsNullOrWhiteSpace(clip.RemoteClipId)
-                ? $"Deleted local copy of '{clip.Title}' (cloud copy kept)."
-                : $"Deleted local clip '{clip.Title}'.");
+        StatusText.Text = hasRemote
+            ? $"Deleted '{clip.Title}' from PC and website."
+            : $"Deleted local clip '{clip.Title}'.";
     }
 
     private async Task<bool> EnsureSignedInAsync()

@@ -123,12 +123,12 @@
             <!-- Main Content with Left Sidebar -->
             <Grid Grid.Row="1">
                 <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="184" />
+                    <ColumnDefinition Width="144" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
 
                 <!-- Left Sidebar -->
-                <Border Grid.Column="0" Background="#101014" BorderBrush="#1E1E26" BorderThickness="0,0,1,0" Padding="12,14">
+                <Border Grid.Column="0" Background="#101014" BorderBrush="#1E1E26" BorderThickness="0,0,1,0" Padding="10,12">
                     <Grid>
                         <Grid.RowDefinitions>
                             <RowDefinition Height="*" />
@@ -137,9 +137,9 @@
 
                         <StackPanel Grid.Row="0">
                             <Button x:Name="ClipsTabButton"
-                                    Height="36"
-                                    Margin="0,0,0,6"
-                                    Padding="12,0"
+                                    Height="34"
+                                    Margin="0,0,0,5"
+                                    Padding="10,0"
                                     Background="#1B1C28"
                                     BorderBrush="#5865F2"
                                     Foreground="#FFFFFF"
@@ -147,14 +147,14 @@
                                     HorizontalContentAlignment="Left"
                                     Click="ClipsTabButton_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border x:Name="ClipsTabIndicator" Width="3" Height="16" CornerRadius="1.5" Background="#5865F2" Margin="0,0,10,0" />
+                                    <Border x:Name="ClipsTabIndicator" Width="3" Height="15" CornerRadius="1.5" Background="#5865F2" Margin="0,0,8,0" />
                                     <TextBlock Text="Clips" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
 
                             <Button x:Name="SettingsTabButton"
-                                    Height="36"
-                                    Padding="12,0"
+                                    Height="34"
+                                    Padding="10,0"
                                     Background="Transparent"
                                     BorderBrush="Transparent"
                                     Foreground="#9A9AA6"
@@ -162,32 +162,36 @@
                                     HorizontalContentAlignment="Left"
                                     Click="SettingsTabButton_Click">
                                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                    <Border x:Name="SettingsTabIndicator" Width="3" Height="16" CornerRadius="1.5" Background="Transparent" Margin="0,0,10,0" />
+                                    <Border x:Name="SettingsTabIndicator" Width="3" Height="15" CornerRadius="1.5" Background="Transparent" Margin="0,0,8,0" />
                                     <TextBlock Text="Settings" VerticalAlignment="Center" />
                                 </StackPanel>
                             </Button>
                         </StackPanel>
 
                         <!-- Quick Capture Actions & Status in Sidebar Footer -->
-                        <StackPanel Grid.Row="1" Margin="0,12,0,0">
-                            <Border BorderBrush="#1E1E26" BorderThickness="0,1,0,0" Padding="0,12,0,0">
+                        <StackPanel Grid.Row="1" Margin="0,10,0,0">
+                            <Border BorderBrush="#1E1E26" BorderThickness="0,1,0,0" Padding="0,10,0,0">
                                 <StackPanel>
                                     <Button x:Name="BufferToggleButton"
                                             Content="Start Buffer"
+                                            Padding="8,6"
+                                            FontSize="12"
                                             Background="#1E4627"
                                             BorderBrush="#2E6B3C"
-                                            Margin="0,0,0,8"
+                                            Margin="0,0,0,6"
                                             Click="BufferToggleButton_Click" />
                                     <Button x:Name="SaveClipButton"
                                             Content="Save Clip (F9)"
+                                            Padding="8,6"
+                                            FontSize="12"
                                             Background="#5865F2"
                                             BorderBrush="#5865F2"
-                                            Margin="0,0,0,10"
+                                            Margin="0,0,0,8"
                                             Click="SaveClipButton_Click" />
                                     <TextBlock x:Name="StatusText"
                                                Text="Ready"
                                                Foreground="#8A8A96"
-                                               FontSize="11.5"
+                                               FontSize="11"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
