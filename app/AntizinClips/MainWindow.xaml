@@ -454,6 +454,7 @@
                             <MediaElement x:Name="PlayerMedia"
                                           LoadedBehavior="Manual"
                                           UnloadedBehavior="Manual"
+                                          ScrubbingEnabled="True"
                                           Stretch="Uniform"
                                           MaxHeight="440"
                                           MediaOpened="PlayerMedia_MediaOpened"

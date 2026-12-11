@@ -27,8 +27,11 @@ public partial class TimelineTrimmer : System.Windows.Controls.UserControl
     private double _trimStartSeconds;
     private double _trimEndSeconds = 10;
     private double _playheadSeconds;
+    private long _lastPreviewTickMs;
 
+    public event Action? DragStarted;
     public event Action<double>? SeekRequested;
+    public event Action<double>? DragCompleted;
     public event Action<double, double>? TrimRangeChanged;
 
     public double DurationSeconds => _durationSeconds;
@@ -224,43 +227,53 @@ public partial class TimelineTrimmer : System.Windows.Controls.UserControl
     {
         if (sender is not IInputElement el) return;
         _dragMode = DragMode.Scrub;
+        _lastPreviewTickMs = 0;
         el.CaptureMouse();
-        ScrubToPoint(e.GetPosition(TrackGrid).X);
+        DragStarted?.Invoke();
+        ScrubToPoint(e.GetPosition(TrackGrid).X, forceSeek: true);
         e.Handled = true;
     }
 
     private void Ruler_MouseMove(object sender, System.Windows.Input.MouseEventArgs e)
     {
         if (_dragMode != DragMode.Scrub) return;
-        ScrubToPoint(e.GetPosition(TrackGrid).X);
+        ScrubToPoint(e.GetPosition(TrackGrid).X, forceSeek: false);
     }
 
     private void Ruler_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (_dragMode != DragMode.Scrub) return;
+        double sec = XToSeconds(e.GetPosition(TrackGrid).X);
+        _playheadSeconds = sec;
+        UpdatePlayheadVisual();
         _dragMode = DragMode.None;
         if (sender is IInputElement el) el.ReleaseMouseCapture();
+        DragCompleted?.Invoke(sec);
     }
 
-    private void ScrubToPoint(double x)
+    private void ScrubToPoint(double x, bool forceSeek)
     {
         double sec = XToSeconds(x);
         _playheadSeconds = sec;
         UpdatePlayheadVisual();
-        SeekRequested?.Invoke(sec);
+        EmitThrottledSeek(sec, forceSeek);
     }
 
     private void LeftHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragMode = DragMode.LeftHandle;
+        _lastPreviewTickMs = 0;
         LeftHandle.CaptureMouse();
+        DragStarted?.Invoke();
         e.Handled = true;
     }
 
     private void RightHandle_MouseLeftButtonDown(object sender, MouseButtonEventArgs e)
     {
         _dragMode = DragMode.RightHandle;
+        _lastPreviewTickMs = 0;
         RightHandle.CaptureMouse();
+        DragStarted?.Invoke();
         e.Handled = true;
     }
 
@@ -276,7 +289,7 @@ public partial class TimelineTrimmer : System.Windows.Controls.UserControl
             _trimStartSeconds = Math.Clamp(sec, 0, Math.Max(0, _trimEndSeconds - MinClipGapSeconds));
             _playheadSeconds = _trimStartSeconds;
             UpdateVisuals();
-            SeekRequested?.Invoke(_trimStartSeconds);
+            EmitThrottledSeek(_trimStartSeconds, forceSeek: false);
             TrimRangeChanged?.Invoke(_trimStartSeconds, _trimEndSeconds);
         }
         else if (_dragMode == DragMode.RightHandle)
@@ -284,15 +297,29 @@ public partial class TimelineTrimmer : System.Windows.Controls.UserControl
             _trimEndSeconds = Math.Clamp(sec, Math.Min(_durationSeconds, _trimStartSeconds + MinClipGapSeconds), _durationSeconds);
             _playheadSeconds = _trimEndSeconds;
             UpdateVisuals();
-            SeekRequested?.Invoke(_trimEndSeconds);
+            EmitThrottledSeek(_trimEndSeconds, forceSeek: false);
             TrimRangeChanged?.Invoke(_trimStartSeconds, _trimEndSeconds);
         }
     }
 
     private void Handle_MouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
-        if (_dragMode == DragMode.LeftHandle) LeftHandle.ReleaseMouseCapture();
-        else if (_dragMode == DragMode.RightHandle) RightHandle.ReleaseMouseCapture();
+        var finishedMode = _dragMode;
         _dragMode = DragMode.None;
+        if (finishedMode == DragMode.LeftHandle) LeftHandle.ReleaseMouseCapture();
+        else if (finishedMode == DragMode.RightHandle) RightHandle.ReleaseMouseCapture();
+
+        double targetSec = finishedMode == DragMode.LeftHandle ? _trimStartSeconds : _trimEndSeconds;
+        DragCompleted?.Invoke(targetSec);
+    }
+
+    private void EmitThrottledSeek(double sec, bool forceSeek)
+    {
+        long now = Environment.TickCount64;
+        if (forceSeek || now - _lastPreviewTickMs >= 80)
+        {
+            _lastPreviewTickMs = now;
+            SeekRequested?.Invoke(sec);
+        }
     }
 }

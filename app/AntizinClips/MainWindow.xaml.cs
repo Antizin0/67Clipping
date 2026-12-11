@@ -71,6 +71,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
     private bool _savingClip;
     private bool _trimmingClip;
     private bool _playerPlaying;
+    private bool _isScrubbing;
+    private bool _wasPlayingBeforeScrub;
     private double _cardWidth = 285;
 
     public event PropertyChangedEventHandler? PropertyChanged;
@@ -110,11 +112,40 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         });
         _hotkeyManager.HotkeyPressed += () => _ = SaveClipAsync(fromHotkey: true);
         _playerTimer.Tick += PlayerTimer_Tick;
+        TimelineTrimmerControl.DragStarted += () =>
+        {
+            if (PlayerMedia.Source == null) return;
+            _isScrubbing = true;
+            _wasPlayingBeforeScrub = _playerPlaying;
+            if (_playerPlaying)
+            {
+                PlayerMedia.Pause();
+                _playerPlaying = false;
+            }
+        };
         TimelineTrimmerControl.SeekRequested += sec =>
         {
             if (PlayerMedia.Source == null) return;
             PlayerMedia.Position = TimeSpan.FromSeconds(sec);
             UpdatePlayerTimeLabel(sec);
+        };
+        TimelineTrimmerControl.DragCompleted += sec =>
+        {
+            _isScrubbing = false;
+            if (PlayerMedia.Source == null) return;
+            double clamped = ClampPlaybackSeconds(sec);
+            PlayerMedia.Position = TimeSpan.FromSeconds(clamped);
+            UpdatePlayerTimeLabel(clamped);
+            if (_wasPlayingBeforeScrub)
+            {
+                PlayerMedia.Play();
+                _playerPlaying = true;
+                PlayerPlayPauseButton.Content = "Pause";
+            }
+            else
+            {
+                PlayerPlayPauseButton.Content = "Play";
+            }
         };
         TimelineTrimmerControl.TrimRangeChanged += (startSec, endSec) =>
         {
@@ -667,6 +698,8 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         _filmstripCts?.Cancel();
         _playerTimer.Stop();
         _playerPlaying = false;
+        _isScrubbing = false;
+        _wasPlayingBeforeScrub = false;
         try
         {
             PlayerMedia.Stop();
@@ -693,10 +726,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
     }
 
+    private double ClampPlaybackSeconds(double sec)
+    {
+        double max = TimelineTrimmerControl.DurationSeconds;
+        if (max <= 0.1) return Math.Max(0, sec);
+        return Math.Clamp(sec, 0, Math.Max(0, max - 0.05));
+    }
+
     private void PlayerMedia_MediaEnded(object sender, RoutedEventArgs e)
     {
+        if (_isScrubbing) return;
         PlayerMedia.Position = TimeSpan.FromSeconds(TimelineTrimmerControl.TrimStartSeconds);
         PlayerMedia.Play();
+        _playerPlaying = true;
+        PlayerPlayPauseButton.Content = "Pause";
     }
 
     private void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
@@ -709,8 +752,9 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         }
         else
         {
-            if (PlayerMedia.Position.TotalSeconds < TimelineTrimmerControl.TrimStartSeconds ||
-                PlayerMedia.Position.TotalSeconds >= TimelineTrimmerControl.TrimEndSeconds)
+            double pos = PlayerMedia.Position.TotalSeconds;
+            if (pos < TimelineTrimmerControl.TrimStartSeconds ||
+                pos >= TimelineTrimmerControl.TrimEndSeconds - 0.05)
             {
                 PlayerMedia.Position = TimeSpan.FromSeconds(TimelineTrimmerControl.TrimStartSeconds);
             }
@@ -722,7 +766,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void PlayerTimer_Tick(object? sender, EventArgs e)
     {
-        if (!PlayerMedia.NaturalDuration.HasTimeSpan) return;
+        if (_isScrubbing || !PlayerMedia.NaturalDuration.HasTimeSpan) return;
         double posSec = PlayerMedia.Position.TotalSeconds;
         if (_playerPlaying && posSec >= TimelineTrimmerControl.TrimEndSeconds && TimelineTrimmerControl.TrimEndSeconds > TimelineTrimmerControl.TrimStartSeconds)
         {
