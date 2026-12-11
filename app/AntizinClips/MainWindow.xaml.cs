@@ -706,11 +706,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
 
     private void Window_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
     {
-        if (PlayerOverlay.Visibility == Visibility.Visible && e.Key == Key.Escape)
+        if (PlayerOverlay.Visibility == Visibility.Visible)
         {
-            ClosePlayerOverlay();
-            e.Handled = true;
-            return;
+            if (e.Key == Key.Escape)
+            {
+                ClosePlayerOverlay();
+                e.Handled = true;
+                return;
+            }
+            if (e.Key == Key.Space && Keyboard.FocusedElement is not System.Windows.Controls.TextBox)
+            {
+                TogglePlayerPlayPause();
+                e.Handled = true;
+                return;
+            }
         }
 
         if (!_capturingHotkey) return;
@@ -931,8 +940,20 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PlayerPlayPauseButton.Content = "Pause";
     }
 
+    private void PlayerVideo_Click(object sender, MouseButtonEventArgs e)
+    {
+        TogglePlayerPlayPause();
+        e.Handled = true;
+    }
+
     private void PlayerPlayPause_Click(object sender, RoutedEventArgs e)
     {
+        TogglePlayerPlayPause();
+    }
+
+    private void TogglePlayerPlayPause()
+    {
+        if (PlayerMedia.Source == null) return;
         if (_playerPlaying)
         {
             PlayerMedia.Pause();

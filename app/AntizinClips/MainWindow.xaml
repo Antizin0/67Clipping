@@ -428,24 +428,31 @@
                   Background="#DC08080A"
                   Visibility="Collapsed"
                   MouseLeftButtonDown="PlayerOverlay_BackdropClick">
-                <Border MaxWidth="820"
-                        Margin="28"
+                <Border MaxWidth="860"
+                        Margin="18,14"
                         Background="#141419"
                         BorderBrush="#292935"
                         BorderThickness="1"
                         CornerRadius="12"
-                        Padding="16"
+                        Padding="14"
                         VerticalAlignment="Center"
                         MouseLeftButtonDown="PlayerCard_StopPropagation">
-                    <StackPanel>
-                        <Grid Margin="0,0,0,12">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <Grid Grid.Row="0" Margin="0,0,0,10">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
                             <TextBlock x:Name="PlayerTitleText"
                                        Text="Clip"
-                                       FontSize="16"
+                                       FontSize="15"
                                        FontWeight="SemiBold"
                                        Foreground="#FFFFFF"
                                        VerticalAlignment="Center"
@@ -457,21 +464,29 @@
                                     Click="ClosePlayer_Click" />
                         </Grid>
 
-                        <Border Background="#000000" CornerRadius="8" ClipToBounds="True">
+                        <Border Grid.Row="1"
+                                Background="#000000"
+                                CornerRadius="8"
+                                ClipToBounds="True"
+                                MaxHeight="480"
+                                MinHeight="140"
+                                Cursor="Hand"
+                                MouseLeftButtonUp="PlayerVideo_Click">
                             <MediaElement x:Name="PlayerMedia"
                                           LoadedBehavior="Manual"
                                           UnloadedBehavior="Manual"
                                           ScrubbingEnabled="True"
                                           Stretch="Uniform"
-                                          MaxHeight="440"
                                           MediaOpened="PlayerMedia_MediaOpened"
                                           MediaEnded="PlayerMedia_MediaEnded" />
                         </Border>
 
                         <!-- Visual Draggable Timeline & Trim Handles -->
-                        <controls:TimelineTrimmer x:Name="TimelineTrimmerControl" Margin="0,12,0,10" />
+                        <controls:TimelineTrimmer x:Name="TimelineTrimmerControl"
+                                                  Grid.Row="2"
+                                                  Margin="0,10,0,8" />
 
-                        <Grid>
+                        <Grid Grid.Row="3">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="Auto" />
                                 <ColumnDefinition Width="*" />
@@ -481,7 +496,7 @@
                             <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button x:Name="PlayerPlayPauseButton"
                                         Content="Pause"
-                                        Width="72"
+                                        Width="66"
                                         Padding="8,5"
                                         Click="PlayerPlayPause_Click" />
                                 <TextBlock x:Name="PlayerTimeText"
@@ -489,7 +504,7 @@
                                            Foreground="#A1A1AA"
                                            FontSize="12"
                                            VerticalAlignment="Center"
-                                           Margin="12,0,0,0" />
+                                           Margin="10,0,0,0" />
                             </StackPanel>
 
                             <TextBlock x:Name="TrimStatusText"
@@ -499,12 +514,12 @@
                                        FontSize="12"
                                        VerticalAlignment="Center"
                                        HorizontalAlignment="Center"
-                                       Margin="12,0,12,0"
+                                       Margin="8,0,8,0"
                                        TextTrimming="CharacterEllipsis" />
 
                             <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                                 <Button Content="Reset"
-                                        Padding="10,5"
+                                        Padding="9,5"
                                         FontSize="12"
                                         Margin="0,0,6,0"
                                         Click="TrimReset_Click" />
@@ -514,7 +529,7 @@
                                         BorderBrush="#5865F2"
                                         Foreground="#E4E8FF"
                                         FontWeight="SemiBold"
-                                        Padding="12,5"
+                                        Padding="10,5"
                                         FontSize="12"
                                         Margin="0,0,6,0"
                                         Click="TrimApply_Click" />
@@ -526,12 +541,12 @@
                                         Margin="0,0,6,0"
                                         Click="PlayerShare_Click" />
                                 <Button Content="Open External"
-                                        Padding="10,5"
+                                        Padding="9,5"
                                         FontSize="12"
                                         Click="PlayerOpenExternal_Click" />
                             </StackPanel>
                         </Grid>
-                    </StackPanel>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>
