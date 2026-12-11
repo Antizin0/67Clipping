@@ -67,16 +67,17 @@ public sealed class LocalClip
     public bool CanUpload => string.IsNullOrWhiteSpace(RemoteClipId) && !IsRemoteOnly;
 
     [JsonIgnore]
+    private bool IsInCloud => IsRemoteOnly || !string.IsNullOrWhiteSpace(RemoteClipId);
+
+    [JsonIgnore]
     public string StatusLabel
     {
         get
         {
-            if (IsRemoteOnly)
+            if (IsInCloud)
             {
                 return IsPublic && !string.IsNullOrWhiteSpace(ShareUrl) ? "Cloud · Shared" : "Cloud";
             }
-            if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "Shared";
-            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "Synced";
             return "Local Only";
         }
     }
@@ -87,8 +88,7 @@ public sealed class LocalClip
         get
         {
             if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "#CC3C48A8";
-            if (IsRemoteOnly) return "#CC1D3B5E";
-            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "#CC244C34";
+            if (IsInCloud) return "#CC1D3B5E";
             return "#CC18181E";
         }
     }
@@ -99,8 +99,7 @@ public sealed class LocalClip
         get
         {
             if (IsPublic && !string.IsNullOrWhiteSpace(ShareUrl)) return "#E4E8FF";
-            if (IsRemoteOnly) return "#BAE6FD";
-            if (!string.IsNullOrWhiteSpace(RemoteClipId)) return "#BBF7D0";
+            if (IsInCloud) return "#BAE6FD";
             return "#D4D4DC";
         }
     }
