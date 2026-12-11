@@ -20,6 +20,7 @@ public sealed class AppConfig
         "AntizinClips"
     );
     public bool AutoStartBuffer { get; set; } = true;
+    public double PlayerVolume { get; set; } = 0.8;
 }
 
 public sealed class UserProfile

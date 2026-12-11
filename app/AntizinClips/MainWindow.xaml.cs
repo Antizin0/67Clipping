@@ -196,6 +196,11 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         UpdateHotkeyUi();
         AudioCheckBox.IsChecked = _config.CaptureAudio;
 
+        double vol = Math.Clamp(_config.PlayerVolume, 0, 1);
+        PlayerVolumeSlider.Value = vol;
+        PlayerMedia.Volume = vol;
+        PlayerMuteButton.Content = vol <= 0.001 ? "Mute" : "Vol";
+
         SelectComboByTag(FpsCombo, _config.Fps.ToString());
         SelectComboByTag(ResolutionCombo, _config.TargetHeight.ToString());
         _initializingUi = false;
@@ -870,6 +875,7 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PlayerTimeText.Text = $"0:00 / {clip.DurationBadge}";
         PlayerOverlay.Visibility = Visibility.Visible;
 
+        PlayerMedia.Volume = PlayerVolumeSlider.Value;
         PlayerMedia.Source = new Uri(clip.FilePath, UriKind.Absolute);
         PlayerMedia.Play();
         _playerPlaying = true;
@@ -938,6 +944,36 @@ public partial class MainWindow : Window, INotifyPropertyChanged
         PlayerMedia.Play();
         _playerPlaying = true;
         PlayerPlayPauseButton.Content = "Pause";
+    }
+
+    private double _lastNonZeroVolume = 0.8;
+
+    private void PlayerVolumeSlider_ValueChanged(object sender, RoutedPropertyChangedEventArgs<double> e)
+    {
+        if (PlayerMedia == null || PlayerMuteButton == null) return;
+        double vol = Math.Clamp(e.NewValue, 0, 1);
+        PlayerMedia.Volume = vol;
+        if (vol > 0.001) _lastNonZeroVolume = vol;
+        PlayerMuteButton.Content = vol <= 0.001 ? "Mute" : "Vol";
+
+        if (!_initializingUi && _config != null)
+        {
+            _config.PlayerVolume = vol;
+            ConfigStore.SaveConfig(_config);
+        }
+    }
+
+    private void PlayerMute_Click(object sender, RoutedEventArgs e)
+    {
+        if (PlayerVolumeSlider.Value > 0.001)
+        {
+            _lastNonZeroVolume = PlayerVolumeSlider.Value;
+            PlayerVolumeSlider.Value = 0;
+        }
+        else
+        {
+            PlayerVolumeSlider.Value = _lastNonZeroVolume > 0.05 ? _lastNonZeroVolume : 0.8;
+        }
     }
 
     private void PlayerVideo_Click(object sender, MouseButtonEventArgs e)
